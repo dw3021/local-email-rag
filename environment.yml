@@ -1,0 +1,11 @@
+name: rag
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11.18
+  - postgresql=16.15
+  - pgvector=0.8.6
+  - psycopg=3.2.3
+  - pillow=13.0.0
+  - tesseract=5.5.6

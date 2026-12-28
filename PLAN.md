@@ -13,7 +13,7 @@ The development PC runs Windows 11 Enterprise with an i9-14900K, 128 GB RAM and 
 | Generation | Ollama for Windows, Qwen3 14B Q4_K_M, thinking off, 8,192 tokens, one active generation | Apache 2.0 weights, room for retrieved text and a concise answer |
 | Fallback | Qwen3 8B Q4_K_M under the same settings | Compare speed and accuracy if the larger model is slow or partly CPU-resident |
 | Embeddings | Ollama nomic-embed-text, verify 768 dimensions | Small local encoder for English mail, shared runtime |
-| Database | PostgreSQL 18 with pgvector 0.8.x via conda-forge, plus PostgreSQL full-text search | Exact vector search, date filters, keyword search and access rules in one database |
+| Database | PostgreSQL 16.15 with pgvector 0.8.6 via conda-forge, plus PostgreSQL full-text search | The Windows pgvector build requires libpq 16.15. This combination passed the Phase 0 cosine search test. |
 | Application | Python 3.11, FastAPI, psycopg, CLI and authenticated source viewer | Reproducible scripted demo with inspectable evidence |
 | Extraction | Python email parser, HTML parser, pypdf, python-docx, openpyxl, python-pptx, PDF renderer and Tesseract | Local parsing and OCR for scans |
 
