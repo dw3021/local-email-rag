@@ -88,11 +88,11 @@ Test both directions of user isolation, missing identity, expired or forged toke
 
 ## 7. Submission checklist
 
-- [ ] `app/`, migrations, tests and pinned `environment.yml` with Windows setup and external prerequisites in `README.md`.
-- [ ] `data/sample/` with two synthetic mailboxes, attachments and expected answers. No real mailbox data.
-- [ ] `docs/ARCHITECTURE.md` in 1–2 pages covering the data flow, licenses, models, quantization, retrieval, database and isolation.
-- [ ] `demo.ps1` with setup, repeated imports, four example queries, source verification, user switching and denied cross-user access. Document real Gmail authorization separately.
-- [ ] `eval/` and `docs/EVALUATION.md` with reproducible commands, measured results, failures, limitations and future improvements.
+- [x] `app/`, migrations, tests and pinned `environment.yml` with Windows setup and external prerequisites in `README.md`.
+- [x] `data/sample/` with two synthetic mailboxes, attachments and expected answers. No real mailbox data.
+- [x] `docs/ARCHITECTURE.md` in 1–2 pages covering the data flow, licenses, models, quantization, retrieval, database and isolation.
+- [x] `demo.ps1` with setup, repeated imports, four example queries, source verification, user switching and denied cross-user access. Document real Gmail authorization separately.
+- [x] `eval/` and `docs/EVALUATION.md` with reproducible commands, measured results, failures, limitations and future improvements.
 
 ## Implementation references
 
