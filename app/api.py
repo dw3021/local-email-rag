@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 import secrets
 import time
@@ -12,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from pydantic import BaseModel, ConfigDict, Field
 
-from .store import hasher, tenant
+from .store import hasher, nearest, tenant
 
 
 class Credentials(BaseModel):
@@ -73,26 +72,25 @@ def create_app(pool, model, key):
     @app.get("/sources/{doc_id}")
     def source(doc_id: UUID, owner: UUID = Depends(identity)):
         with tenant(pool, owner) as db:
-            row = db.execute("SELECT title, body, parent FROM documents WHERE id=%s",
+            row = db.execute("SELECT title, body, parent, metadata, sent_at, status FROM documents WHERE id=%s",
                              (doc_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Source unavailable")
-        return {"title": row[0], "text": row[1],
+        return {"title": row[0], "text": row[1], "metadata": row[3],
+                "sent_at": row[4], "status": row[5],
                 "parent": f"/sources/{row[2]}" if row[2] else None}
 
     @app.post("/query")
     def query(data: Query, owner: UUID = Depends(identity)):
         vector, = model.embed(["search_query: " + data.question])
         with tenant(pool, owner) as db:
-            row = db.execute("""
-                SELECT c.document, c.page, c.content, d.title
-                FROM chunks c JOIN documents d ON (d.owner,d.id)=(c.owner,c.document)
-                ORDER BY c.embedding <=> %s::vector LIMIT 1
-            """, (json.dumps(vector),)).fetchone()
+            row = nearest(db, data.question, vector)
         quote = model.answer(data.question, row[2]) if row else None
-        if not quote or quote != row[2]:
+        if not quote or quote == "NONE" or quote not in row[2]:
             return {"answer": "No matching evidence.", "sources": []}
-        return {"answer": quote, "sources": [
-            {"url": f"/sources/{row[0]}", "page": row[1], "file": row[3]}]}
+        citation = {"url": f"/sources/{row[0]}", "page": row[1], "file": row[3]}
+        if row[4]:
+            citation["location"] = row[4]
+        return {"answer": quote, "sources": [citation]}
 
     return app

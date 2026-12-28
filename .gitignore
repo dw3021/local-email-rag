@@ -1,5 +1,8 @@
 __pycache__/
 .pytest_cache/
+*.dpapi
+**/pg/
+*.eml.raw
 .venv/
 .env*
 *.log

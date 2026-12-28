@@ -1,0 +1,24 @@
+From: Sarah <sarah@example.test>
+To: alice@example.test
+Cc: operations@example.test
+Date: Sun, 05 Oct 2025 09:00:00 -0500
+Message-ID: <mail-4@example.test>
+Subject: Orion Release testing =?utf-8?b?4oCU?= update 5
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="sample-alice-4"
+
+--sample-alice-4
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+See the attached team.csv for the decision.
+
+--sample-alice-4
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="team.csv"
+MIME-Version: 1.0
+
+VGVhbSxNYW5hZ2VyCkxvZ2lzdGljcyxNYXBsZSBKb25lcwo=
+
+--sample-alice-4--

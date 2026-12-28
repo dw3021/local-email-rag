@@ -42,23 +42,26 @@ def ocr(folder):
 
 
 @contextmanager
-def cluster(folder):
+def cluster(folder, password=None):
     with socket.socket() as sock:
         sock.bind((HOST, 0))
         port = sock.getsockname()[1]
-    pw = secrets.token_urlsafe(32)
+    pw = password or secrets.token_urlsafe(32)
     pwfile = folder / "pw"
-    pwfile.write_text(pw, encoding="ascii")
     cluster = str(folder / "pg")
-    subprocess.run(["initdb", "-D", cluster, "-U", "smoke", "-A", "scram-sha-256",
-                    "--pwfile", str(pwfile), "--encoding=UTF8", "--locale=C"],
-                   check=True, stdout=subprocess.DEVNULL)
-    pwfile.unlink()
+    if not (Path(cluster) / "PG_VERSION").exists():
+        pwfile.write_text(pw, encoding="ascii")
+        try:
+            subprocess.run(["initdb", "-D", cluster, "-U", "smoke", "-A", "scram-sha-256",
+                            "--pwfile", str(pwfile), "--encoding=UTF8", "--locale=C"],
+                           check=True, stdout=subprocess.DEVNULL)
+        finally:
+            pwfile.unlink(missing_ok=True)
     ctl = ["pg_ctl", "-D", cluster, "-w"]
     log = folder / "postgres.log"
+    subprocess.run(ctl + ["-l", str(log), "-o", f"-h {HOST} -p {port}", "start"],
+                   check=True)
     try:
-        subprocess.run(ctl + ["-l", str(log), "-o", f"-h {HOST} -p {port}", "start"],
-                       check=True)
         with psycopg.connect(host=HOST, port=port, user="smoke", password=pw,
                              dbname="postgres") as db:
             yield db

@@ -1,0 +1,24 @@
+From: Sarah <sarah@example.test>
+To: alice@example.test
+Cc: operations@example.test
+Date: Mon, 06 Oct 2025 09:00:00 -0500
+Message-ID: <mail-5@example.test>
+Subject: Orion Design review =?utf-8?b?4oCU?= update 6
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="sample-alice-5"
+
+--sample-alice-5
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+See the attached travel.txt for the decision.
+
+--sample-alice-5
+Content-Type: application/octet-stream
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="travel.txt"
+MIME-Version: 1.0
+
+VGhlIHNodXR0bGUgZGVwYXJ0cyBmcm9tIE1hcGxlIFN0YXRpb24u
+
+--sample-alice-5--

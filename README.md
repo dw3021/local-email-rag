@@ -2,7 +2,29 @@
 
 A Windows project for searching a user's own email and attachments with local models. [PLAN.md](PLAN.md) describes the milestones. [Phase 0](docs/PHASE0.md) tests the runtime using synthetic text. No Gmail access or real mailbox is needed.
 
-## Phase 1 · two-user demo
+## Phase 2 · persistent mailboxes on Windows
+
+Start an Ollama server with the two local models described under **Model checks**. In PowerShell at the checkout root, run the following commands. Use a fresh environment if you previously installed Phase 1.
+
+```powershell
+micromamba create -y -n phase2 -f environment.yml
+micromamba activate phase2
+python -m app.mailbox create-user alice
+python -m app.mailbox create-user bob
+python -m app.mailbox import alice data/sample/alice --account example
+python -m app.mailbox import bob data/sample/bob --account example
+python -m app.mailbox serve
+```
+
+Choose distinct local passwords at the prompts. No Google credentials are needed. Open [the local viewer](http://127.0.0.1:8000/) and try the budget questions below. Also try “supplier order number”, “launch venue”, “training workshop” and “Library”. Open the cited attachment and follow its parent email link. See [the fixture answer key and limits](docs/PHASE2.md).
+
+Stop the server with Ctrl+C before importing more messages. Each command starts and stops its own loopback database process. The data persists between commands. On later runs, activate the environment, start Ollama and run `python -m app.mailbox serve`. No reimport is required.
+
+To import an EML directory, replace the sample path with its folder and keep a stable account label per mailbox. The CLI authenticates the local user before importing. Rerun the same command to apply changes. Message IDs are scoped to that user and account. Review the import counts. A nonzero exit status can indicate unreadable attachments even when the body was indexed.
+
+By default the local database and Windows-protected startup key live under `%LOCALAPPDATA%\LocalEmailRAG`. Use `python -m app.mailbox --home D:\MailData serve` to select another location outside the checkout. Pass the same option before every subcommand. This is a single-operator local demo. Use only trusted folders and retain the original EML files. See the storage notes before importing sensitive data.
+
+## Phase 1 · disposable two-user demo
 
 Follow the Windows setup and model download instructions below first. For an existing Phase 0 environment, run `micromamba update -n rag -f environment.yml` or create a fresh environment. With Ollama listening on 127.0.0.1:11434, run this from the checkout.
 
@@ -25,14 +47,14 @@ micromamba run -n rag python -m pytest -q
 Remove-Item Env:RAG_LIVE
 ```
 
-Both runs start real loopback HTTP and PostgreSQL servers and parse generated MIME messages and PDFs. The default tests substitute deterministic model responses. The live run uses Nomic and Qwen3. The suite checks authentication, cited answers, direct reads of both source types, invalid writes, missing identity, commit and rollback on a reused connection, and concurrent readers.
+Both runs start real loopback HTTP and PostgreSQL servers and parse synthetic mailboxes. The default tests substitute deterministic model responses. The live run uses Nomic and Qwen3. The suite checks authentication, cited answers, direct reads of both source types, invalid writes, missing identity, connection reuse, concurrent readers, OCR, restart persistence and atomic updates. If using the Phase 2 environment above, substitute `phase2` for `rag` in the test commands.
 
 ### How access works
 
 - `POST /login` accepts username and password as JSON. Argon2id verifies the stored hash. Signed bearer tokens expire after 15 minutes. Signing out clears the browser state. An issued token remains valid until expiry or process restart.
 - `POST /query` accepts a single JSON field named `question`. `GET /sources/{id}` returns the authorized extracted text and parent link. Both require an Authorization header with the bearer token. Source URLs contain no credentials.
 - The API derives ownership from the verified token and sets transaction-local identity on the restricted runtime connection. [Row-level security](app/001.sql) covers both documents and chunks. The application is the trusted boundary for assigning identity. Never distribute database credentials to end users.
-- The Phase 1 retriever ranks accessible PDF pages by cosine distance. Qwen must copy the single evidence sentence exactly or the API abstains. The application constructs the citation. Larger mailboxes, repeated imports, broader question types and persistent accounts belong to later phases.
+- The retriever prioritizes chunks containing every search term, then sorts by cosine distance. Qwen returns a verbatim span from the top result or the API abstains. The application constructs the citation. Broader question routing belongs to Phase 3.
 
 ## Windows smoke test
 
