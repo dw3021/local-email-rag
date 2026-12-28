@@ -14,7 +14,9 @@ from app.extract import extract
 from app.api import create_app
 from app.local import Ollama
 from app.sample import fixture
-from app.store import database, nearest, tenant
+from app.store import database, tenant
+from app.retrieval import hybrid
+from app.routing import Intent
 from test_phase1 import serve
 
 ROOT = Path("data/sample")
@@ -30,8 +32,8 @@ class Fake:
 
 def search(db, model, question):
     vector, = model.embed(["search_query: " + question])
-    row = nearest(db, question, vector)
-    return row[3], row[2], row[4]
+    rows, _ = hybrid(db, Intent("answer", topic=question), vector)
+    return rows[0]["title"], rows[0]["content"], rows[0]["location"]
 
 
 def test_full_import_and_restart(tmp_path):
@@ -96,6 +98,36 @@ def test_full_import_and_restart(tmp_path):
                     link = reply["sources"][0]["url"]
                     assert amount in client.get(link, headers=sessions[name]).json()["text"]
                     assert client.get(link, headers=sessions[other]).status_code == 404
+                def ask(question):
+                    res = client.post("/query", headers=sessions["alice"], json={"question": question})
+                    assert res.status_code == 200
+                    payload = res.json()
+                    for source in payload["sources"]:
+                        url = source["url"]
+                        opened = client.get(url, headers=sessions["alice"])
+                        assert opened.status_code == 200
+                        assert source["excerpt"] in opened.json()["text"]
+                        assert client.get(url, headers=sessions["bob"]).status_code == 404
+                    return payload
+
+                budget = ask("What did Sarah say about the Q4 budget?")
+                assert "42,500" in budget["answer"] and "19,700" not in budget["answer"]
+                assert budget["sources"][0]["file"] == "decision.pdf"
+                listing = ask("Show me emails discussing the API integration project")
+                assert listing["route"] == "list" and len(listing["sources"]) == 8
+                assert all("API integration" in s["subject"] for s in listing["sources"])
+                latest = ask("When did I last hear from the marketing team?")
+                assert "2025-11-28 14:00 UTC" in latest["answer"]
+                summary = ask("Summarize all conversations about the product launch")
+                assert summary["coverage"]["messages"] == 8
+                assert summary["coverage"]["threads"] == 1
+                assert 1 <= len(summary["sources"]) <= 3
+                assert "Willow" not in summary["answer"]
+                assert ask("What did Sarah say about moon rock permits?")["sources"] == []
+                assert "42,500" in ask("Has Sarah mentioned the Q4 budget?")["answer"]
+                assert len(ask("List emails related to API integration")["sources"]) == 8
+                assert "2025-11-28" in ask("Newest email from marketing")["answer"]
+                assert ask("Give me a recap of the product launch")["coverage"]["messages"] == 8
 
 
 def test_atomic_change_removal_and_failure(tmp_path):

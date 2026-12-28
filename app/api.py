@@ -11,7 +11,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from pydantic import BaseModel, ConfigDict, Field
 
-from .store import hasher, nearest, tenant
+from .answers import ask
+from .store import hasher, tenant
 
 
 class Credentials(BaseModel):
@@ -82,15 +83,6 @@ def create_app(pool, model, key):
 
     @app.post("/query")
     def query(data: Query, owner: UUID = Depends(identity)):
-        vector, = model.embed(["search_query: " + data.question])
-        with tenant(pool, owner) as db:
-            row = nearest(db, data.question, vector)
-        quote = model.answer(data.question, row[2]) if row else None
-        if not quote or quote == "NONE" or quote not in row[2]:
-            return {"answer": "No matching evidence.", "sources": []}
-        citation = {"url": f"/sources/{row[0]}", "page": row[1], "file": row[3]}
-        if row[4]:
-            citation["location"] = row[4]
-        return {"answer": quote, "sources": [citation]}
+        return ask(pool, owner, model, data.question)
 
     return app

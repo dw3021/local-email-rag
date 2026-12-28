@@ -2,6 +2,21 @@
 
 A Windows project for searching a user's own email and attachments with local models. [PLAN.md](PLAN.md) describes the milestones. [Phase 0](docs/PHASE0.md) tests the runtime using synthetic text. No Gmail access or real mailbox is needed.
 
+## Phase 3 · ask your mailbox
+
+Use the persistent setup below with the two sample folders. Sign in at [the local viewer](http://127.0.0.1:8000/) and click an example to fill the question field. Select **Ask**, then open a numbered citation. Matching text is highlighted, and attachments have a link back to the parent message.
+
+| Try as Alice | Expected result |
+|---|---|
+| What did Sarah say about the Q4 budget? | $42,500, cited to decision.pdf |
+| Show me emails discussing the API integration project | Eight distinct messages in the sample |
+| When did I last hear from the marketing team? | November 28, 2025 at 14:00 UTC |
+| Summarize all conversations about the product launch | A dated digest of one indexed thread with eight messages |
+
+Try `List emails from Sarah about API integration since 2025-11-01` or `Earliest email from marketing`. Dates use UTC. Use full addresses for ambiguous contacts. For an archive containing sent mail, repeat `--self-address alice@example.test` for each of your own addresses on the import command. Use the same options on the next import. An account label equal to the sender's email address also identifies sent mail.
+
+See [retrieval and summary behavior](docs/PHASE3.md) for ranking, coverage, limitations and verification.
+
 ## Phase 2 · persistent mailboxes on Windows
 
 Start an Ollama server with the two local models described under **Model checks**. In PowerShell at the checkout root, run the following commands. Use a fresh environment if you previously installed Phase 1.
@@ -54,7 +69,7 @@ Both runs start real loopback HTTP and PostgreSQL servers and parse synthetic ma
 - `POST /login` accepts username and password as JSON. Argon2id verifies the stored hash. Signed bearer tokens expire after 15 minutes. Signing out clears the browser state. An issued token remains valid until expiry or process restart.
 - `POST /query` accepts a single JSON field named `question`. `GET /sources/{id}` returns the authorized extracted text and parent link. Both require an Authorization header with the bearer token. Source URLs contain no credentials.
 - The API derives ownership from the verified token and sets transaction-local identity on the restricted runtime connection. [Row-level security](app/001.sql) covers both documents and chunks. The application is the trusted boundary for assigning identity. Never distribute database credentials to end users.
-- The retriever prioritizes chunks containing every search term, then sorts by cosine distance. Qwen returns a verbatim span from the top result or the API abstains. The application constructs the citation. Broader question routing belongs to Phase 3.
+- Focused queries combine PostgreSQL keyword search with local vector retrieval. The app checks quoted text against the retrieved record. It builds links from the authorized document IDs. Lists, chronological searches and thread digests use dedicated routes.
 
 ## Windows smoke test
 

@@ -121,7 +121,7 @@ def prepare(docs, model):
     return zip(records, vectors, strict=True)
 
 
-def import_one(pool, owner, account, raw, model, encoder, fallback=None):
+def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_addresses=()):
     if not raw or len(raw) > MAX_MAIL:
         raise ValueError("Message size outside limits")
     msg = BytesParser(policy=policy.default).parsebytes(raw)
@@ -132,15 +132,21 @@ def import_one(pool, owner, account, raw, model, encoder, fallback=None):
     if not account.strip() or len(key) > 1000 or len(account) > 128:
         raise ValueError("Invalid source identity")
     root = uuid5(owner, json.dumps([account, key]))
+    aliases = sorted({x.strip().casefold() for x in self_addresses if x.strip()})
     with tenant(pool, owner) as db:
-        old = db.execute("SELECT digest,encoder FROM documents WHERE id=%s", (root,)).fetchone()
-        if old == (digest, encoder):
+        old = db.execute("""SELECT digest,encoder,coalesce(metadata->'self_addresses','[]')
+                            FROM documents WHERE id=%s""", (root,)).fetchone()
+        if old == (digest, encoder, aliases):
             statuses = db.execute("SELECT status FROM documents WHERE parent=%s", (root,)).fetchall()
             if not any(s in ("failed", "timeout") for s, in statuses):
                 counts = Counter(unchanged=1)
                 counts.update("attachments_" + s for s, in statuses if s != "indexed")
                 return root, counts
     docs, sent = parse(msg)
+    meta = docs[0].metadata
+    meta["self_addresses"] = aliases
+    if any(person["address"] in aliases for person in meta["sender"]):
+        meta["direction"] = "outgoing"
     prepared = prepare(docs, model)
     counts = Counter()
     with tenant(pool, owner) as db:
@@ -175,7 +181,7 @@ def import_one(pool, owner, account, raw, model, encoder, fallback=None):
     return root, counts
 
 
-def import_folder(pool, owner, account, folder, model):
+def import_folder(pool, owner, account, folder, model, self_addresses=()):
     started = perf_counter()
     stats = Counter(imported=0, updated=0, unchanged=0, failed=0, skipped=0)
     encoder = model.encoder()
@@ -188,7 +194,7 @@ def import_folder(pool, owner, account, folder, model):
                 stats["skipped"] += 1
                 continue
             _, counts = import_one(pool, owner, account, path.read_bytes(), model, encoder,
-                                   "path:" + path.relative_to(folder).as_posix())
+                                   "path:" + path.relative_to(folder).as_posix(), self_addresses)
             stats.update(counts)
         except Exception as exc:
             stats["failed"] += 1

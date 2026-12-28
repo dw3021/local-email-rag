@@ -1,7 +1,6 @@
 """Transaction-local tenant scope and project-owned PostgreSQL clusters."""
 from contextlib import contextmanager
 from pathlib import Path
-import json
 import secrets
 import tempfile
 from uuid import uuid4
@@ -64,14 +63,3 @@ def sandbox(passwords):
     with tempfile.TemporaryDirectory(prefix="mail-") as folder:
         with database(Path(folder), passwords) as instance:
             yield instance
-
-
-def nearest(db, question, vector):
-    """Prefer pages containing all search terms, then use exact cosine distance."""
-    return db.execute("""
-        SELECT c.document, c.page, c.content, d.title, c.location
-        FROM chunks c JOIN documents d ON (d.owner,d.id)=(c.owner,c.document)
-        ORDER BY (c.terms @@ plainto_tsquery('simple', %s)) DESC,
-                 c.embedding <=> %s::vector, c.document, c.ordinal
-        LIMIT 1
-    """, (question, json.dumps(vector))).fetchone()

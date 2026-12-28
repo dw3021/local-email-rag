@@ -26,6 +26,8 @@ def main():
     ingest.add_argument("username")
     ingest.add_argument("folder", type=Path)
     ingest.add_argument("--account", required=True)
+    ingest.add_argument("--self-address", action="append", default=[],
+                        help="Your address for excluding sent mail from date queries. Repeat for aliases.")
     commands.add_parser("serve")
     args = parser.parse_args()
     home = args.home.resolve()
@@ -55,7 +57,7 @@ def main():
                     parser.error("Invalid credentials")
             except VerifyMismatchError:
                 parser.error("Invalid credentials")
-            stats = import_folder(pool, row[0], args.account, args.folder, model)
+            stats = import_folder(pool, row[0], args.account, args.folder, model, args.self_address)
             print(json.dumps(stats, indent=2))
             if stats["failed"] or stats["skipped"] or any(
                     k.startswith("attachments_") and k != "attachments_indexed" for k in stats):

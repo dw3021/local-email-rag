@@ -11,33 +11,53 @@ input {display:block;width:100%;box-sizing:border-box;margin:.3rem 0 1rem}
 button {background:#135f57;color:white;cursor:pointer}
 button:disabled {opacity:.5}
 #logout {float:right;background:white;color:#135f57}
-#answer {font-size:1.2rem;font-weight:600}
+#answer {font-size:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+#links {display:grid;gap:.45rem}
+#links button {text-align:left;background:#ecf6f3;color:#135f57;overflow-wrap:anywhere}
+#links button[aria-pressed="true"] {background:#135f57;color:white}
+#examples button {background:transparent;color:#135f57;border:0;text-decoration:underline;font-size:.9rem}
+small {letter-spacing:.075em;color:#356860}
 pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 </style>
 <main>
 <button hidden id="logout">Sign out</button>
-<small>LOCAL DEMO · SYNTHETIC MAIL</small>
+<small>LOCAL EMAIL SEARCH</small>
 <h1>Search your email</h1>
 <form id="login">
 <label>Username<input required name="username" autocomplete="off"></label>
-<label>Temporary password<input required name="password" type="password" autocomplete="off"></label>
+<label>Password<input required name="password" type="password" autocomplete="off"></label>
 <button>Sign in</button>
 </form>
 <form hidden id="query">
 <label>Question<input required maxlength="500" name="question"></label>
 <button>Ask</button>
+<div id="examples">
+<button type="button">What did Sarah say about the Q4 budget?</button>
+<button type="button">Show emails discussing the API integration project</button>
+<button type="button">When did I last hear from marketing?</button>
+<button type="button">Summarize conversations about the product launch</button>
+</div>
 </form>
 <p role="status" id="answer"></p>
 <div id="links"></div>
+<div id="parent"></div>
 <pre id="evidence"></pre>
 </main>
 <script>
 const el = id => document.getElementById(id);
 let token = "";
 let generation = 0;
+let reading = 0;
+for (const example of el("examples").children) {
+  example.onclick = () => {
+    el("query").elements.question.value = example.textContent;
+    el("query").elements.question.focus();
+  };
+}
 function clearResults() {
   el("answer").textContent = "";
   el("links").replaceChildren();
+  el("parent").replaceChildren();
   el("evidence").textContent = "";
 }
 function logout() {
@@ -57,25 +77,38 @@ async function request(path, data) {
   if (!r.ok) throw new Error(r.status === 401 ? "Sign in again with valid credentials." : "Request failed. Check the local service.");
   return r.json();
 }
-function source(url, label) {
+function source(url, label, target="links", excerpt="") {
   const button = document.createElement("button");
   button.textContent = label;
   button.onclick = async () => {
     const current = generation;
+    const ticket = ++reading;
+    for (const item of el("links").children) item.setAttribute("aria-pressed", item === button);
+    el("evidence").textContent = "Opening source…";
+    el("parent").replaceChildren();
     try {
       const doc = await request(url);
-      if (current !== generation) return;
-      el("evidence").textContent = doc.title + "\n" + doc.text;
+      if (current !== generation || ticket !== reading) return;
+      const sender = doc.metadata?.sender?.[0]?.address;
+      const view = el("evidence");
+      view.textContent = [doc.title, sender, doc.sent_at].filter(Boolean).join("\n") + "\n\n";
+      const offset = excerpt ? doc.text.indexOf(excerpt) : -1;
+      if (offset < 0) {
+        view.append(doc.text);
+      } else {
+        const mark = document.createElement("mark");
+        mark.textContent = excerpt;
+        view.append(doc.text.slice(0, offset), mark, doc.text.slice(offset + excerpt.length));
+      }
+      view.scrollIntoView({block:"nearest"});
       if (doc.parent) {
-        el("links").replaceChildren();
-        source(doc.parent, "Open parent email");
-        source(url, label);
+        source(doc.parent, "Open parent email", "parent");
       }
     } catch (error) {
-      if (current === generation) el("evidence").textContent = error.message;
+      if (current === generation && ticket === reading) el("evidence").textContent = error.message;
     }
   };
-  el("links").append(button);
+  el(target).append(button);
 }
 for (const id of ["login", "query"]) {
   el(id).onsubmit = async event => {
@@ -95,7 +128,10 @@ for (const id of ["login", "query"]) {
         el("answer").textContent = "Signed in as " + data.username;
       } else {
         el("answer").textContent = result.answer;
-        for (const item of result.sources) source(item.url, item.file + " · " + (item.location || "page " + item.page));
+        result.sources.forEach((item, i) => {
+          const label = [item.file, item.location || "page " + item.page, item.sender].filter(Boolean).join(" · ");
+          source(item.url, "[" + (i+1) + "] " + label, "links", item.excerpt);
+        });
       }
     } catch (error) {
       if (current === generation) el("answer").textContent = error.message;
