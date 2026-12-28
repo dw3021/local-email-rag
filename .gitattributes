@@ -1,4 +1,5 @@
 *.eml -text -diff
+*.pdf binary
 eval/cases.json text eol=lf
 eval/**/*.jsonl text eol=lf
 eval/**/*.csv text eol=lf
