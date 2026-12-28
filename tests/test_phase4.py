@@ -19,7 +19,7 @@ from app.api import create_app
 from app.google_auth import GmailError, SCOPE, TOKEN
 from app.local import Ollama
 from app.store import database, tenant
-from test_phase1 import serve
+from eval.server import serve
 from test_phase2 import Fake
 
 ADDRESS = "demo@example.test"

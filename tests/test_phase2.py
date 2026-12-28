@@ -17,7 +17,7 @@ from app.sample import fixture
 from app.store import database, tenant
 from app.retrieval import hybrid
 from app.routing import Intent
-from test_phase1 import serve
+from eval.server import serve
 
 ROOT = Path("data/sample")
 

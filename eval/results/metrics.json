@@ -1,0 +1,167 @@
+{
+  "latency_ms": {
+    "embedding_ms": {
+      "n": 78,
+      "median": 30.51,
+      "p95": 47.11,
+      "max": 1325.23
+    },
+    "retrieval_ms": {
+      "n": 120,
+      "median": 3.52,
+      "p95": 19.86,
+      "max": 24.62
+    },
+    "first_token_ms": {
+      "n": 76,
+      "median": 89.8,
+      "p95": 165.91,
+      "max": 1376.4
+    },
+    "generation_ms": {
+      "n": 76,
+      "median": 326.97,
+      "p95": 529.56,
+      "max": 609.45
+    },
+    "total_ms": {
+      "n": 120,
+      "median": 176.35,
+      "p95": 558.76,
+      "max": 1449.54
+    },
+    "answer": {
+      "n": 38,
+      "median": 181.56,
+      "p95": 646.48,
+      "max": 1449.54
+    },
+    "date": {
+      "n": 16,
+      "median": 4.63,
+      "p95": 6.31,
+      "max": 6.31
+    },
+    "empty": {
+      "n": 46,
+      "median": 371.11,
+      "p95": 465.04,
+      "max": 479.77
+    },
+    "list": {
+      "n": 8,
+      "median": 43.67,
+      "p95": 56.33,
+      "max": 56.33
+    },
+    "summary": {
+      "n": 12,
+      "median": 287.38,
+      "p95": 343.97,
+      "max": 343.97
+    },
+    "focused": {
+      "n": 44,
+      "median": 186.52,
+      "p95": 641.82,
+      "max": 1449.54
+    }
+  },
+  "trials": [
+    {
+      "passed": {
+        "absent": 10,
+        "attachment": 7,
+        "date": 8,
+        "isolation": 10,
+        "people": 7,
+        "semantic": 8,
+        "summary": 6
+      },
+      "answerable_passed": 36,
+      "summary_threads": 6,
+      "summary_messages": 45,
+      "total_ms": {
+        "n": 60,
+        "median": 173.5,
+        "p95": 562.5,
+        "max": 1449.54
+      },
+      "retrieval_ms": {
+        "n": 60,
+        "median": 3.57,
+        "p95": 20.16,
+        "max": 24.62
+      },
+      "missed": [
+        3,
+        8,
+        14,
+        31
+      ],
+      "supported": 54,
+      "citations": 54,
+      "leaks": 0,
+      "recall5": {
+        "vector": 1.0,
+        "keyword": 0.38462,
+        "hybrid": 1.0
+      }
+    },
+    {
+      "passed": {
+        "absent": 10,
+        "attachment": 7,
+        "date": 8,
+        "isolation": 10,
+        "people": 7,
+        "semantic": 8,
+        "summary": 6
+      },
+      "answerable_passed": 36,
+      "summary_threads": 6,
+      "summary_messages": 45,
+      "total_ms": {
+        "n": 60,
+        "median": 176.87,
+        "p95": 479.77,
+        "max": 641.82
+      },
+      "retrieval_ms": {
+        "n": 60,
+        "median": 3.5,
+        "p95": 18.34,
+        "max": 23.52
+      },
+      "missed": [
+        3,
+        8,
+        14,
+        31
+      ],
+      "supported": 54,
+      "citations": 54,
+      "leaks": 0,
+      "recall5": {
+        "vector": 1.0,
+        "keyword": 0.38462,
+        "hybrid": 1.0
+      }
+    }
+  ],
+  "gpu_peak_mib": 16103,
+  "gpu_utilization": {
+    "n": 57,
+    "median": 34,
+    "p95": 97,
+    "max": 98
+  },
+  "generation": {
+    "calls": 246,
+    "output_tokens": 900,
+    "decode_tps": 108.67
+  },
+  "unstable_ids": [
+    37
+  ]
+}

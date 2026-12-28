@@ -2,6 +2,10 @@
 
 A Windows project for searching a user's own email and attachments with local models. [PLAN.md](PLAN.md) describes the milestones. [Phase 0](docs/PHASE0.md) tests the runtime using synthetic text. No Gmail access or real mailbox is needed.
 
+## Phase 5 · evaluation
+
+Read the [evaluation report](docs/EVALUATION.md) for measured quality, latency, ingestion cost and individual failures. The [benchmark guide](eval/README.md) explains how to rescore the committed results or reproduce the runs in a disposable database. The 60 cases use two synthetic mailboxes and never require Gmail access.
+
 ## Phase 4 · optional Gmail import
 
 [Gmail setup, synchronization and privacy](docs/PHASE4.md) explains the Windows Desktop OAuth client, read-only access, label and date restrictions, repeat syncs, and removal of local data. Install the updated environment before using any command. The import runs on demand. Gmail is optional for the synthetic demo and tests.
@@ -45,7 +49,7 @@ To import an EML directory, replace the sample path with its folder and keep a s
 
 By default the local database and Windows-protected startup key live under `%LOCALAPPDATA%\LocalEmailRAG`. Use `python -m app.mailbox --home D:\MailData serve` to select another location outside the checkout. Pass the same option before every subcommand. This is a single-operator local demo. Use only trusted folders and retain the original EML files. See the storage notes before importing sensitive data.
 
-## Phase 1 · disposable two-user demo
+## Disposable two-user demo
 
 Follow the Windows setup and model download instructions below first. For an existing Phase 0 environment, run `micromamba update -n rag -f environment.yml` or create a fresh environment. With Ollama listening on 127.0.0.1:11434, run this from the checkout.
 
@@ -53,7 +57,7 @@ Follow the Windows setup and model download instructions below first. For an exi
 micromamba run -n rag python -m app.demo
 ```
 
-Open [the local viewer](http://127.0.0.1:8000/) and sign in with the temporary credentials printed in the terminal. Use synthetic data only. Stop the server with Ctrl+C. The accounts, signing key and disposable database are recreated each run.
+Wait for both 60-message mailboxes and their eight attachments each to finish indexing. Open [the local viewer](http://127.0.0.1:8000/) and sign in with the temporary credentials printed in the terminal. All four example questions use this synthetic dataset. Stop the server with Ctrl+C. The accounts, signing key and disposable database are recreated each run.
 
 1. Sign in as `alice` and ask “What is the Orion Q4 approved budget?” Expect **$42,500**. Open the page 1 citation, then the parent email. Only the PDF contains the figure.
 2. Sign out and sign in as `bob`. Repeat the Orion question. Expect **No matching evidence** and no source.

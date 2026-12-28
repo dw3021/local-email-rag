@@ -1,0 +1,70 @@
+{
+  "start": "2026-12-28T21:24:19.814598+00:00",
+  "repeats": 2,
+  "cases_sha256": "827c79c9afd50370844f9ff54a05b6ca184bf17153af128b0df7b0adf49b24d7",
+  "ollama": "0.40.26",
+  "resident_before": [],
+  "models": {
+    "qwen3:14b": "bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8",
+    "nomic-embed-text:latest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+  },
+  "first_embed_ms": 1133.96,
+  "database_start_ms": 4230.206,
+  "ingest": {
+    "db_ms": 324.67000000000013,
+    "other_files_ms": 1589.62,
+    "parse_inclusive_ms": 2770.652,
+    "embedding_ms": 5020.679,
+    "ocr_path_ms": 954.674,
+    "total_ms": 8873.686
+  },
+  "first_query": {
+    "trial": 0,
+    "id": 0,
+    "route": "answer",
+    "answer": "2025-10-06 14:00 UTC · The shuttle departs from Maple Station. [1]",
+    "sources": [
+      {
+        "source": "06/travel.txt",
+        "excerpt": "The shuttle departs from Maple Station.",
+        "location": "Text",
+        "verified": true,
+        "other_status": 404
+      }
+    ],
+    "coverage": null,
+    "ranks": {
+      "vector": [
+        "06/travel.txt",
+        "02/brief.docx",
+        "56",
+        "16",
+        "48"
+      ],
+      "keyword": [],
+      "hybrid": [
+        "06/travel.txt",
+        "02/brief.docx",
+        "56",
+        "16",
+        "48"
+      ]
+    },
+    "total_ms": 3262.611,
+    "embedding_ms": 23.367,
+    "retrieval_ms": 7.104,
+    "first_token_ms": 3086.718,
+    "generation_ms": 3225.912,
+    "calls": [
+      {
+        "ms": 3225.912,
+        "first_ms": 3051.369,
+        "prompt": 101,
+        "output": 9,
+        "load_ms": 2827.6444,
+        "decode_ms": 173.362
+      }
+    ]
+  },
+  "finish": "2026-12-28T21:25:04.916578+00:00"
+}
