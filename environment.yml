@@ -27,3 +27,6 @@ dependencies:
       - pypdfium2==5.16.1
       - defusedxml==0.7.1
       - pywin32==312
+      - google-auth==2.63.7
+      - google-auth-oauthlib==1.6.0
+      - requests==2.34.2

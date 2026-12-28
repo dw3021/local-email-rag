@@ -104,6 +104,15 @@ function source(url, label, target="links", excerpt="") {
       if (doc.parent) {
         source(doc.parent, "Open parent email", "parent");
       }
+      const gmail = doc.gmail_url && new URL(doc.gmail_url);
+      if (gmail && gmail.protocol === "https:" && gmail.host === "mail.google.com") {
+        const link = document.createElement("a");
+        link.href = doc.gmail_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Open original in Gmail";
+        el("parent").append(" ", link);
+      }
     } catch (error) {
       if (current === generation && ticket === reading) el("evidence").textContent = error.message;
     }

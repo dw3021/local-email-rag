@@ -2,6 +2,12 @@
 
 A Windows project for searching a user's own email and attachments with local models. [PLAN.md](PLAN.md) describes the milestones. [Phase 0](docs/PHASE0.md) tests the runtime using synthetic text. No Gmail access or real mailbox is needed.
 
+## Phase 4 · optional Gmail import
+
+[Gmail setup, synchronization and privacy](docs/PHASE4.md) explains the Windows Desktop OAuth client, read-only access, label and date restrictions, repeat syncs, and removal of local data. Install the updated environment before using any command. The import runs on demand. Gmail is optional for the synthetic demo and tests.
+
+The integration tests use a simulated Google consent redirect, token exchange and Gmail API. The live-model option activates local Ollama only. Real Google consent, mailbox synchronization and opening a message in the Gmail web interface still need a separate live verification.
+
 ## Phase 3 · ask your mailbox
 
 Use the persistent setup below with the two sample folders. Sign in at [the local viewer](http://127.0.0.1:8000/) and click an example to fill the question field. Select **Ask**, then open a numbered citation. Matching text is highlighted, and attachments have a link back to the parent message.

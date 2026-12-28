@@ -1,7 +1,7 @@
 """Import EML snapshots, transactionally replacing only changed message trees."""
 from collections import Counter
 from dataclasses import dataclass
-from datetime import timezone
+from datetime import datetime, timezone
 from email import policy
 from email.parser import BytesParser
 from email.utils import parsedate_to_datetime
@@ -121,14 +121,19 @@ def prepare(docs, model):
     return zip(records, vectors, strict=True)
 
 
-def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_addresses=()):
+def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_addresses=(),
+               *, gmail=None):
+    if account.startswith("gmail:") != (gmail is not None):
+        raise ValueError("The gmail: namespace is reserved for linked mailboxes")
     if not raw or len(raw) > MAX_MAIL:
         raise ValueError("Message size outside limits")
     msg = BytesParser(policy=policy.default).parsebytes(raw)
     if not msg.keys():
         raise ValueError("Missing headers")
     digest = hashlib.sha256(raw).hexdigest()
-    key = str(msg.get("Message-ID", "")).strip() or fallback or digest
+    key = gmail["gmail_id"] if gmail else str(msg.get("Message-ID", "")).strip() or fallback or digest
+    if gmail:
+        digest = hashlib.sha256(raw + json.dumps(gmail, sort_keys=True).encode()).hexdigest()
     if not account.strip() or len(key) > 1000 or len(account) > 128:
         raise ValueError("Invalid source identity")
     root = uuid5(owner, json.dumps([account, key]))
@@ -144,6 +149,10 @@ def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_ad
                 return root, counts
     docs, sent = parse(msg)
     meta = docs[0].metadata
+    if gmail:
+        meta.update(gmail)
+        if sent is None:
+            sent = datetime.fromtimestamp(int(gmail["internal_date"]) / 1000, timezone.utc)
     meta["self_addresses"] = aliases
     if any(person["address"] in aliases for person in meta["sender"]):
         meta["direction"] = "outgoing"

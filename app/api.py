@@ -12,6 +12,7 @@ import jwt
 from pydantic import BaseModel, ConfigDict, Field
 
 from .answers import ask
+from .gmail import gmail_url
 from .store import hasher, tenant
 
 
@@ -73,11 +74,16 @@ def create_app(pool, model, key):
     @app.get("/sources/{doc_id}")
     def source(doc_id: UUID, owner: UUID = Depends(identity)):
         with tenant(pool, owner) as db:
-            row = db.execute("SELECT title, body, parent, metadata, sent_at, status FROM documents WHERE id=%s",
+            row = db.execute("""SELECT d.title,d.body,d.parent,d.metadata,d.sent_at,d.status,
+                                  m.metadata->>'gmail_address',m.metadata->>'gmail_id'
+                                FROM documents d JOIN documents m
+                                ON (m.owner,m.id)=(d.owner,coalesce(d.parent,d.id))
+                                WHERE d.id=%s""",
                              (doc_id,)).fetchone()
         if not row:
             raise HTTPException(404, "Source unavailable")
         return {"title": row[0], "text": row[1], "metadata": row[3],
+                "gmail_url": gmail_url(row[6], row[7]),
                 "sent_at": row[4], "status": row[5],
                 "parent": f"/sources/{row[2]}" if row[2] else None}
 

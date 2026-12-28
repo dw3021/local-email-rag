@@ -18,6 +18,7 @@ const dom = Object.fromEntries([...html.matchAll(/id="(\w+)"/g)].map(m => [m[1],
 const sources = [1,2].map(n => ({file:"doc"+n, url:"/sources/"+n, excerpt:"budget", location:"Page 1"}));
 let delayed;
 vm.runInNewContext(html.split("<script>")[1].split("</script>")[0], {
+  URL,
   document: {getElementById: id => dom[id], createElement: () => new Element()},
   window: {addEventListener() {}},
   FormData: class extends Map {constructor(){super();}},
@@ -27,7 +28,8 @@ vm.runInNewContext(html.split("<script>")[1].split("</script>")[0], {
     return {ok:true, json:async () => ({
       "/login":{access_token:"test"},
       "/query":{answer:"See [1] and [2]", sources},
-      "/sources/1":{title:"PDF",text:"The budget changed",parent:"/sources/3"},
+      "/sources/1":{title:"PDF",text:"The budget changed",parent:"/sources/3",
+                    gmail_url:"https://mail.google.com/mail/u/?authuser=example#all/test"},
       "/sources/2":{title:"private",text:"late response"},
       "/sources/3":{title:"Mail",text:"See attachment"}
     })[path]};
@@ -39,6 +41,8 @@ await dom.query.onsubmit(event);
 assert.equal(dom.links.children.length, 2);
 await dom.links.children[0].onclick();
 assert.equal(dom.evidence.children[2].textContent, "budget");
+assert.equal(dom.parent.children[2].rel, "noopener noreferrer");
+assert.match(dom.parent.children[2].href, /#all\/test$/);
 await dom.parent.children[0].onclick();
 assert.match(dom.evidence.textContent,/See attachment/);
 assert.equal(dom.links.children.length, 2);
