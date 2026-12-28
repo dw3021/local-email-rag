@@ -1,4 +1,5 @@
 """Windows smoke tests with synthetic data and a disposable loopback database."""
+from contextlib import contextmanager
 import argparse
 import json
 import os
@@ -40,7 +41,8 @@ def ocr(folder):
     print("OCR passed:", result)
 
 
-def database(folder, models):
+@contextmanager
+def cluster(folder):
     with socket.socket() as sock:
         sock.bind((HOST, 0))
         port = sock.getsockname()[1]
@@ -59,28 +61,33 @@ def database(folder, models):
                        check=True)
         with psycopg.connect(host=HOST, port=port, user="smoke", password=pw,
                              dbname="postgres") as db:
-            db.execute("CREATE EXTENSION vector")
-            version = db.execute("SELECT extversion FROM pg_extension WHERE extname='vector'").fetchone()
-            print("PostgreSQL", db.info.server_version, "pgvector", version[0])
-            vectors = [[1, 0], [0, 1], [1, 0]]
-            if models:
-                vectors = ollama("embed", {"model": "nomic-embed-text", "input": [
-                    "search_document: Sarah approved the Q4 budget of 42500.",
-                    "search_document: Train tickets for Saturday are available.",
-                    "search_query: What was the approved Q4 budget?"]})["embeddings"]
-                if len(vectors) != 3 or any(len(v) != 768 for v in vectors):
-                    raise RuntimeError("Unexpected embedding dimensions")
-            db.execute("CREATE TEMP TABLE docs (label text, embedding vector)")
-            for label, vector in zip(["budget", "travel"], vectors[:2]):
-                db.execute("INSERT INTO docs VALUES (%s, %s::vector)", (label, json.dumps(vector)))
-            hit = db.execute("SELECT label FROM docs ORDER BY embedding <=> %s::vector LIMIT 1",
-                             (json.dumps(vectors[2]),)).fetchone()
-            if hit != ("budget",):
-                raise RuntimeError(f"Wrong match: {hit}")
-            print("Cosine retrieval passed. Dimensions:", len(vectors[0]))
+            yield db
     finally:
         if (Path(cluster) / "postmaster.pid").exists():
             subprocess.run(ctl + ["-m", "fast", "stop"], check=True)
+
+
+def database(folder, models):
+    with cluster(folder) as db:
+        db.execute("CREATE EXTENSION vector")
+        version = db.execute("SELECT extversion FROM pg_extension WHERE extname='vector'").fetchone()
+        print("PostgreSQL", db.info.server_version, "pgvector", version[0])
+        vectors = [[1, 0], [0, 1], [1, 0]]
+        if models:
+            vectors = ollama("embed", {"model": "nomic-embed-text", "input": [
+                "search_document: Sarah approved the Q4 budget of 42500.",
+                "search_document: Train tickets for Saturday are available.",
+                "search_query: What was the approved Q4 budget?"]})["embeddings"]
+            if len(vectors) != 3 or any(len(v) != 768 for v in vectors):
+                raise RuntimeError("Unexpected embedding dimensions")
+        db.execute("CREATE TEMP TABLE docs (label text, embedding vector)")
+        for label, vector in zip(["budget", "travel"], vectors[:2]):
+            db.execute("INSERT INTO docs VALUES (%s, %s::vector)", (label, json.dumps(vector)))
+        hit = db.execute("SELECT label FROM docs ORDER BY embedding <=> %s::vector LIMIT 1",
+                         (json.dumps(vectors[2]),)).fetchone()
+        if hit != ("budget",):
+            raise RuntimeError(f"Wrong match: {hit}")
+        print("Cosine retrieval passed. Dimensions:", len(vectors[0]))
 
 
 def benchmark():

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local email search</title>
+<style>
+body {max-width:42rem;margin:7vh auto;padding:0 1rem;font:17px/1.55 system-ui;color:#192e37;background:#f5f8f7}
+main {background:white;border:1px solid #d8e3de;padding:1.5rem;border-radius:1rem}
+input,button {font:inherit;padding:.6rem;border:1px solid #afc2be;border-radius:.4rem}
+input {display:block;width:100%;box-sizing:border-box;margin:.3rem 0 1rem}
+button {background:#135f57;color:white;cursor:pointer}
+button:disabled {opacity:.5}
+#logout {float:right;background:white;color:#135f57}
+#answer {font-size:1.2rem;font-weight:600}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+</style>
+<main>
+<button hidden id="logout">Sign out</button>
+<small>LOCAL DEMO · SYNTHETIC MAIL</small>
+<h1>Search your email</h1>
+<form id="login">
+<label>Username<input required name="username" autocomplete="off"></label>
+<label>Temporary password<input required name="password" type="password" autocomplete="off"></label>
+<button>Sign in</button>
+</form>
+<form hidden id="query">
+<label>Question<input required maxlength="500" name="question"></label>
+<button>Ask</button>
+</form>
+<p role="status" id="answer"></p>
+<div id="links"></div>
+<pre id="evidence"></pre>
+</main>
+<script>
+const el = id => document.getElementById(id);
+let token = "";
+let generation = 0;
+function clearResults() {
+  el("answer").textContent = "";
+  el("links").replaceChildren();
+  el("evidence").textContent = "";
+}
+function logout() {
+  generation++;
+  token = "";
+  clearResults();
+  el("query").reset();
+  el("login").reset();
+  el("login").hidden = false;
+  el("query").hidden = el("logout").hidden = true;
+}
+el("logout").onclick = logout;
+async function request(path, data) {
+  const headers = {"Content-Type":"application/json"};
+  if (token) headers.Authorization = "Bearer " + token;
+  const r = await fetch(path, {method:data ? "POST":"GET",headers,body:JSON.stringify(data)});
+  if (!r.ok) throw new Error(r.status === 401 ? "Sign in again with valid credentials." : "Request failed. Check the local service.");
+  return r.json();
+}
+function source(url, label) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.onclick = async () => {
+    const current = generation;
+    try {
+      const doc = await request(url);
+      if (current !== generation) return;
+      el("evidence").textContent = doc.title + "\n" + doc.text;
+      if (doc.parent) {
+        el("links").replaceChildren();
+        source(doc.parent, "Open parent email");
+        source(url, label);
+      }
+    } catch (error) {
+      if (current === generation) el("evidence").textContent = error.message;
+    }
+  };
+  el("links").append(button);
+}
+for (const id of ["login", "query"]) {
+  el(id).onsubmit = async event => {
+    event.preventDefault();
+    const current = ++generation;
+    clearResults();
+    const data = Object.fromEntries(new FormData(el(id)));
+    if (id === "login") el(id).reset();
+    el("answer").textContent = id === "login" ? "Signing in…" : "Searching your mail…";
+    try {
+      const result = await request("/" + id, data);
+      if (current !== generation) return;
+      if (id === "login") {
+        token = result.access_token;
+        el("login").hidden = true;
+        el("query").hidden = el("logout").hidden = false;
+        el("answer").textContent = "Signed in as " + data.username;
+      } else {
+        el("answer").textContent = result.answer;
+        for (const item of result.sources) source(item.url, item.file + " · page " + item.page);
+      }
+    } catch (error) {
+      if (current === generation) el("answer").textContent = error.message;
+    }
+  };
+}
+window.addEventListener("pagehide", logout);
+</script>
+</html>
