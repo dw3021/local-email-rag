@@ -2,6 +2,7 @@ from pathlib import Path
 import secrets
 import time
 from uuid import UUID
+from typing import Literal
 
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Depends, FastAPI, HTTPException
@@ -13,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .answers import ask
 from .gmail import gmail_url
+from .drive import source_url
 from .store import hasher, tenant
 
 
@@ -24,6 +26,7 @@ class Credentials(BaseModel):
 
 class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    source: Literal["all", "email", "drive"] = "all"
     question: str = Field(min_length=1, max_length=500)
 
 
@@ -83,12 +86,13 @@ def create_app(pool, model, key):
         if not row:
             raise HTTPException(404, "Source unavailable")
         return {"title": row[0], "text": row[1], "metadata": row[3],
+                "drive_url": source_url(row[3]),
                 "gmail_url": gmail_url(row[6], row[7]),
                 "sent_at": row[4], "status": row[5],
                 "parent": f"/sources/{row[2]}" if row[2] else None}
 
     @app.post("/query")
     def query(data: Query, owner: UUID = Depends(identity)):
-        return ask(pool, owner, model, data.question)
+        return ask(pool, owner, model, data.question, data.source)
 
     return app

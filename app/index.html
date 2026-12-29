@@ -22,16 +22,23 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 <main>
 <button hidden id="logout">Sign out</button>
 <small>LOCAL EMAIL SEARCH</small>
-<h1>Search your email</h1>
+<h1>Search your email and Drive</h1>
 <form id="login">
 <label>Username<input required name="username" autocomplete="off"></label>
 <label>Password<input required name="password" type="password" autocomplete="off"></label>
 <button>Sign in</button>
 </form>
 <form hidden id="query">
+<label>Search in
+<select name="source" style="font:inherit;padding:.4rem;margin-bottom:1rem">
+<option value="all">Email and Drive</option>
+<option value="email">Email only</option>
+<option value="drive">Google Drive only</option>
+</select></label>
 <label>Question<input required maxlength="500" name="question"></label>
 <button>Ask</button>
 <div id="examples">
+<button type="button">Show emails and Drive files about launch</button>
 <button type="button">What did Sarah say about the Q4 budget?</button>
 <button type="button">Show emails discussing the API integration project</button>
 <button type="button">When did I last hear from marketing?</button>
@@ -50,6 +57,7 @@ let generation = 0;
 let reading = 0;
 for (const example of el("examples").children) {
   example.onclick = () => {
+    el("query").elements.source.value = "all";
     el("query").elements.question.value = example.textContent;
     el("query").elements.question.focus();
   };
@@ -104,6 +112,15 @@ function source(url, label, target="links", excerpt="") {
       if (doc.parent) {
         source(doc.parent, "Open parent email", "parent");
       }
+      const drive = doc.drive_url && new URL(doc.drive_url);
+      if (drive && drive.protocol === "https:" && drive.host === "drive.google.com") {
+        const link = document.createElement("a");
+        link.href = drive.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Open original in Drive";
+        el("parent").append(link);
+      }
       const gmail = doc.gmail_url && new URL(doc.gmail_url);
       if (gmail && gmail.protocol === "https:" && gmail.host === "mail.google.com") {
         const link = document.createElement("a");
@@ -126,7 +143,7 @@ for (const id of ["login", "query"]) {
     clearResults();
     const data = Object.fromEntries(new FormData(el(id)));
     if (id === "login") el(id).reset();
-    el("answer").textContent = id === "login" ? "Signing in…" : "Searching your mail…";
+    el("answer").textContent = id === "login" ? "Signing in…" : "Searching…";
     try {
       const result = await request("/" + id, data);
       if (current !== generation) return;
@@ -138,7 +155,7 @@ for (const id of ["login", "query"]) {
       } else {
         el("answer").textContent = result.answer;
         result.sources.forEach((item, i) => {
-          const label = [item.file, item.location || "page " + item.page, item.sender].filter(Boolean).join(" · ");
+          const label = [item.provider === "drive" && "Drive", item.file, item.location || "page " + item.page, item.sender].filter(Boolean).join(" · ");
           source(item.url, "[" + (i+1) + "] " + label, "links", item.excerpt);
         });
       }

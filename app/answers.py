@@ -13,11 +13,15 @@ def empty():
 
 
 def stamp(row):
-    return row["stamp"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if row["stamp"] else "Undated"
+    if not row["stamp"]:
+        return "Undated"
+    return row["stamp"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def cite(row):
     entry = {"url": f"/sources/{row['doc']}", "page": row["page"], "file": row["title"]}
+    if row.get("provider") == "drive":
+        entry["provider"] = "drive"
     if row["location"]:
         entry.update(location=row["location"], subject=row["subject"], date=stamp(row),
                      sender=row["sender"], ordinal=row["ordinal"], excerpt=row["content"])
@@ -39,32 +43,44 @@ def numbered(lines, rows, **extra):
     return {"answer": "\n".join(lines), "sources": [cite(r) for r in rows], **extra}
 
 
+def origin(row):
+    if row.get("provider") == "drive":
+        return "Google Drive"
+    return row["sender"] or "Unknown sender"
+
+
 def listing(fused, lexical, intent):
-    exact = {(r["doc"], r["ordinal"]) for r in lexical}
-    relevant = [r for r in fused if not intent.topic or (r["doc"], r["ordinal"]) in exact or
-                (not exact and r.get("similarity", 0) >= 0.70)]
+    # Keep the fused ranking, but only fall back to similarity when no keywords matched.
+    if not intent.topic:
+        relevant = fused
+    elif lexical:
+        matches = {(row["doc"], row["ordinal"]) for row in lexical}
+        relevant = [row for row in fused if (row["doc"], row["ordinal"]) in matches]
+    else:
+        relevant = [row for row in fused if row.get("similarity", 0) >= 0.70]
     rows = list(distinct(relevant, "mail", 10))
     if not rows:
         return empty()
-    lines = [f"{stamp(r)} · {r['sender'] or 'Unknown sender'} · {r['subject']} [{i}]"
+    lines = [f"{stamp(r)} · {origin(r)} · {r['subject']} [{i}]"
              for i, r in enumerate(rows, 1)]
     return numbered(lines, rows, route="list")
 
 
 def focused(question, model, hits, intent):
-    # Extractive answers are accepted only when they occur in the cited passage.
+    # We already checked the sender on the email. A PDF may never mention their name.
+    prompt = intent.topic if intent.sender and intent.topic else question
+    limit = 4 if intent.sender else 1
     selected = []
     for row in distinct(hits, "content", 6):
-        if not row["content"].strip():
+        passage = row["content"]
+        if not passage.strip():
             continue
-        # The sender constraint has already been verified against parent metadata.
-        # An attached page often contains neither the sender's name nor address.
-        prompt = intent.topic if intent.sender and intent.topic else question
-        quote = model.answer(prompt, row["content"])
-        if quote and quote != "NONE" and quote in row["content"]:
-            selected.append((row, quote))
-            if not intent.sender or len(selected) >= 4:
-                break
+        quote = model.answer(prompt, passage)
+        if not quote or quote == "NONE" or quote not in passage:
+            continue
+        selected.append((row, quote))
+        if len(selected) == limit:
+            break
     if not selected:
         return empty()
     selected.sort(key=lambda pair: pair[0]["stamp"].timestamp() if pair[0]["stamp"] else float("inf"))
@@ -99,9 +115,26 @@ def reduce_thread(model, question, items):
         return [batch[i] for i in earlier[:limit-1] + [last]]
 
     while len(items) > 4:
-        items = [item for batch in batches(items)
-                 for item in select(batch, min(3, max(1, len(batch)//2)))]
+        shortlist = []
+        for batch in batches(items):
+            limit = min(3, max(1, len(batch) // 2))
+            shortlist.extend(select(batch, limit))
+        items = shortlist
     return select(items, 3)
+
+
+def thread_passages(group):
+    """Skip repeated sentences and keep long excerpts tied to their source."""
+    seen, items = set(), []
+    for row in group:
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", row["content"]):
+            sentence = sentence.strip()
+            if not sentence or sentence in seen:
+                continue
+            seen.add(sentence)
+            for start in range(0, len(sentence), 650):
+                items.append((row, sentence[start:start+650]))
+    return items
 
 
 def summarize(model, question, rows):
@@ -115,42 +148,39 @@ def summarize(model, question, rows):
             dates.append(stamp(row))
     count = len({r["mail"] for r in rows})
     period = f"{min(dates)[:10]} to {max(dates)[:10]} UTC" if dates else "Dates unavailable"
+    drive_only = rows[0].get("provider") == "drive"
     lines = [f"Indexed matches · {count} messages in {len(groups)} threads · {period}"]
+    if drive_only:
+        lines = [f"Indexed matches · {count} Drive files · {period}"]
     missing = sum({r["mail"]: r["missing"] for r in rows}.values())
     undated = len({r["mail"] for r in rows if not r["stamp"]})
     if missing or undated:
         lines.append(f"Coverage gaps · {missing} unindexed attachments · {undated} undated messages")
     sources = []
     for group in groups.values():
-        seen, items = set(), []
-        for row in group:
-            for sentence in re.split(r"(?<=[.!?])\s+|\n+", row["content"]):
-                sentence = sentence.strip()
-                if not sentence or sentence in seen:
-                    continue
-                seen.add(sentence)
-                for start in range(0, len(sentence), 650):
-                    items.append((row, sentence[start:start+650]))
+        items = thread_passages(group)
         lines.append("\n" + group[0]["subject"])
         for row, text in reduce_thread(model, question, items):
             sources.append(row)
             lines.append(f"• {stamp(row)} · {text} [{len(sources)}]")
+    if drive_only:
+        return numbered(lines, sources, route="summary", coverage={"files": count})
     return numbered(lines, sources, route="summary",
                     coverage={"messages": count, "threads": len(groups),
                               "undated": undated, "unindexed_attachments": missing,
                               "scope": "Indexed text in matching threads within filters"})
 
 
-def ask(pool, owner, model, question):
+def ask(pool, owner, model, question, source="all"):
     try:
-        intent = interpret(question)
+        intent = interpret(question, source)
         if intent.route in ("date", "summary"):
             with tenant(pool, owner) as db:
                 if intent.route == "date":
                     row = chronological(db, intent)
                     if not row:
                         return empty()
-                    return numbered([f"{stamp(row)} · {row['sender'] or 'Unknown sender'} · "
+                    return numbered([f"{stamp(row)} · {origin(row)} · "
                                      f"{row['subject']} [1]"], [row], route="date")
                 rows = threads(db, intent)
             return summarize(model, question, rows)

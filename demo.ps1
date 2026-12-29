@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Setup, [switch]$Serve)
+param([switch]$Setup, [switch]$Serve, [switch]$Drive)
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 $oldHostSetting = $env:OLLAMA_HOST
@@ -23,7 +23,10 @@ try {
         if ($LASTEXITCODE) { throw 'Environment creation failed' }
     }
     $entry = if ($Serve) { 'app.demo' } else { 'scripts.walkthrough' }
-    & $mamba run -n local-email-rag python -u -m $entry
+    $options = @()
+    if ($Drive -and $Serve) { $options += '--drive' }
+    elseif ($Drive) { $entry = 'scripts.drive_demo' }
+    & $mamba run -n local-email-rag python -u -m $entry @options
     if ($LASTEXITCODE) { throw "Failed running $entry" }
 }
 finally {

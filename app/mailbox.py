@@ -12,7 +12,8 @@ from google.auth.exceptions import RefreshError
 import uvicorn
 
 from .api import create_app
-from . import gmail
+from . import drive, gmail
+from .google_auth import GoogleError
 from .ingest import import_folder
 from .local import Ollama
 from .store import database, hasher
@@ -45,6 +46,15 @@ def main():
             cmd.add_argument("--full", action="store_true")
         else:
             cmd.add_argument("--remove-local-data", action="store_true", required=True)
+    for action in ("drive-link", "drive-sync", "drive-unlink"):
+        cmd = commands.add_parser(action)
+        cmd.add_argument("username")
+        cmd.add_argument("--email", required=True, type=str.casefold)
+        if action == "drive-link":
+            cmd.add_argument("--client", type=Path, required=True)
+            cmd.add_argument("--file-id", action="append", required=True)
+        elif action == "drive-unlink":
+            cmd.add_argument("--remove-local-data", action="store_true", required=True)
     args = parser.parse_args()
     home = args.home.resolve()
     if home.is_relative_to(Path(__file__).resolve().parents[1]):
@@ -62,7 +72,7 @@ def main():
         if args.action == "serve":
             uvicorn.run(create_app(pool, model, secrets.token_bytes(32)),
                         host="127.0.0.1", port=8000, access_log=False)
-        elif args.action == "import" or args.action.startswith("gmail-"):
+        elif args.action == "import" or args.action.startswith(("gmail-", "drive-")):
             if args.action == "import" and not args.folder.is_dir():
                 parser.error("A directory containing EML files is required")
             with pool.connection() as db:
@@ -73,16 +83,19 @@ def main():
                     parser.error("Invalid credentials")
             except VerifyMismatchError:
                 parser.error("Invalid credentials")
-            if args.action.startswith("gmail-"):
+            if args.action.startswith(("gmail-", "drive-")):
                 try:
-                    run_gmail(args, pool, row[0], model)
-                except gmail.GmailError as exc:
+                    if args.action.startswith("drive-"):
+                        run_drive(args, pool, row[0], model)
+                    else:
+                        run_gmail(args, pool, row[0], model)
+                except GoogleError as exc:
                     parser.error(str(exc))
                 except RefreshError:
-                    parser.error("Google rejected the saved grant. Run gmail-link again.")
+                    parser.error("Google rejected the saved grant. Link the account again.")
                 except Exception as exc:
                     # OAuth exceptions can include tokens, redirect URIs or message content.
-                    parser.error(f"Gmail operation failed ({type(exc).__name__}). "
+                    parser.error(f"Google operation failed ({type(exc).__name__}). "
                                  "Check client configuration, account consent and local services.")
                 return
             stats = import_folder(pool, row[0], args.account, args.folder, model, args.self_address)
@@ -92,6 +105,20 @@ def main():
                 raise SystemExit(1)
         else:
             print("User created.")
+
+
+def run_drive(args, pool, owner, model):
+    if args.action == "drive-link":
+        print("Google grants read access across Drive. Only selected files will be imported.")
+        drive.link(pool, owner, args.email, args.client, args.file_id)
+        print("Linked. Run drive-sync to index the files.")
+    elif args.action == "drive-sync":
+        counts = drive.sync(pool, owner, args.email, model)
+        print(json.dumps(counts, indent=2))
+        if counts["skipped"]:
+            raise SystemExit(1)
+    else:
+        print(json.dumps(drive.unlink(pool, owner, args.email)))
 
 
 def run_gmail(args, pool, owner, model):

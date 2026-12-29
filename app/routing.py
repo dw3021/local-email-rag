@@ -1,4 +1,4 @@
-"""Small, deterministic query grammar. No model-generated SQL or identities."""
+"""Turn a mailbox question into a search route and filters."""
 from dataclasses import dataclass
 from datetime import date, timedelta
 import re
@@ -18,9 +18,10 @@ class Intent:
     until: date | None = None
     oldest: bool = False
     attachments: bool = False
+    source: str = "all"
 
 
-def interpret(question):
+def normalize_question(question):
     text = " ".join(question.casefold().split()).strip(" ?.!")
     text = re.sub(r"\b(?:sent by|authored by|written by)\b", "from", text)
     text = re.sub(r"\b(?:related to|relating to|talking about|that discuss|that mention)\b", "about", text)
@@ -29,11 +30,22 @@ def interpret(question):
     text = re.sub(r"\bcontact with\b", "contact from", text)
     text = re.sub(r"\bwho most recently contacted me\b", "latest email", text)
     text = re.sub(r"\b(?:give me|show me) (?:a )?summary of\b", "summarize", text)
-    summary = re.search(r"\b(summari[sz]e|summary|recap|overview|sum up|roundup)\b", text)
-    chronological = re.search(r"\b(latest|last|most recent(?:ly)?|newest|oldest|earliest|first)\b", text)
-    listing = re.search(r"^(?:please )?(show|list|find|search|display|which|give me|pull up)\b", text)
-    route = "summary" if summary else "date" if chronological else "list" if listing else "answer"
-    result = Intent(route, oldest=bool(re.search(r"\b(oldest|earliest|first)\b", text)))
+    return text
+
+
+def choose_route(text):
+    # "Show me the latest email" asks for a date even though it starts like a list.
+    if re.search(r"\b(summari[sz]e|summary|recap|overview|sum up|roundup)\b", text):
+        return "summary"
+    if re.search(r"\b(latest|last|most recent(?:ly)?|newest|oldest|earliest|first)\b", text):
+        return "date"
+    if re.search(r"^(?:please )?(show|list|find|search|display|which|give me|pull up)\b", text):
+        return "list"
+    return "answer"
+
+
+def extract_dates(text, result):
+    """Store a half-open date range and leave the rest of the question intact."""
     if re.search(r"\b(last|this|next) (week|month|year|quarter)\b|\b\d+/\d+/\d+\b", text):
         raise Clarify("Please use an explicit date, for example since 2025-10-01.")
 
@@ -55,21 +67,58 @@ def interpret(question):
                   bound, text).strip()
     if result.since and result.until and result.since >= result.until:
         raise Clarify("Please specify a date range with the start before the end.")
-    result.attachments = bool(re.search(r"\b(attachments? only|only attachments?|attached files?)\b", text))
-    text = re.sub(r"\b(attachments? only|only attachments?|attached files?)\b", " ", text)
+    return text
+
+
+def interpret(question, source="all"):
+    text = normalize_question(question)
+    combined = r"\b(?:emails? and (?:google )?drive (?:files?|documents?)|(?:google )?drive (?:files?|documents?) and emails?)\b"
+    if re.search(combined, text):
+        text = re.sub(combined, " ", text).strip()
+    elif re.search(r"\b(?:google )?drive (?:files?|documents?)\b", text):
+        if source == "all":
+            source = "drive"
+        text = re.sub(r"\b(?:google )?drive (?:files?|documents?)\b", " ", text).strip()
+    elif source == "all" and re.search(r"\b(emails?|messages?|conversations?|threads?)\b", text):
+        source = "email"
+    route = choose_route(text)
+    result = Intent(route, oldest=bool(re.search(r"\b(oldest|earliest|first)\b", text)))
+
+    if route in ("date", "summary") and source == "all":
+        source = "email"
+    result.source = source
+
+    # Parse "from 2025-10-01" before looking for a sender such as "from Sarah".
+    text = extract_dates(text, result)
+    attachment_filter = r"\b(attachments? only|only attachments?|attached files?)\b"
+    text, matches = re.subn(attachment_filter, " ", text)
+    result.attachments = matches > 0
+
     said = re.search(r"\b(?:did|has|have) (.+?) (?:say|said|mention|mentioned|write|written|send|sent|tell me)\b", text)
     if said:
         result.sender = said[1]
         text = text[said.end():]
     for field, word in (("sender", "from"), ("recipient", "to")):
-        found = re.search(rf"\b{word}\s+(?:the )?(.+?)(?=\s+(?:from|to|about|on|regarding|concerning|discussing|mentioning|for|with)\b|$)", text)
+        found = re.search(
+            rf"\b{word}\s+(?:the )?(.+?)"
+            r"(?=\s+(?:from|to|about|on|regarding|concerning|discussing|mentioning|for|with)\b|$)",
+            text,
+        )
         if found and (route != "answer" or word == "from" or "sent to " in text):
             setattr(result, field, found[1].strip())
             text = text[:found.start()] + " " + text[found.end():]
     text = re.sub(r"\s+", " ", text).strip()
     if route == "date":
-        text = re.sub(r"\b(when|did|i|we|last|first|hear|heard|contact|was|my|our|most|recently|recent|latest|newest|oldest|earliest|receive|received|sent|send|me)\b", " ", text)
-    text = re.sub(r"\b(please|show|find|list|display|search|pull up|give|me|summari[sz]e|summary|recap|overview|sum up|roundup|which|what|is|was|are|were|all|emails?|e-mails?|messages?|conversations?|threads?|discussions?|discussing|mentioning|regarding|concerning|about|the|a|an|of|for|on|my|our|sent)\b", " ", text)
+        text = re.sub(
+            r"\b(when|did|i|we|last|first|hear|heard|contact|was|my|our|most|recently|recent|"
+            r"latest|newest|oldest|earliest|receive|received|sent|send|me)\b", " ", text,
+        )
+    text = re.sub(
+        r"\b(please|show|find|list|display|search|pull up|give|me|summari[sz]e|summary|recap|"
+        r"overview|sum up|roundup|which|what|is|was|are|were|all|emails?|e-mails?|messages?|"
+        r"conversations?|threads?|discussions?|discussing|mentioning|regarding|concerning|"
+        r"about|the|a|an|of|for|on|my|our|sent)\b", " ", text,
+    )
     result.topic = " ".join(text.split()).strip(" '\"")
     if re.search(r"\b\d{4}-\d\d-\d\d\b", result.topic):
         raise Clarify("Use on, since, through or before with the date.")

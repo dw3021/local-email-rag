@@ -123,6 +123,8 @@ def prepare(docs, model):
 
 def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_addresses=(),
                *, gmail=None):
+    if account.startswith("drive:"):
+        raise ValueError("The drive: namespace is reserved for Drive files")
     if account.startswith("gmail:") != (gmail is not None):
         raise ValueError("The gmail: namespace is reserved for linked mailboxes")
     if not raw or len(raw) > MAX_MAIL:
@@ -130,10 +132,15 @@ def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_ad
     msg = BytesParser(policy=policy.default).parsebytes(raw)
     if not msg.keys():
         raise ValueError("Missing headers")
-    digest = hashlib.sha256(raw).hexdigest()
-    key = gmail["gmail_id"] if gmail else str(msg.get("Message-ID", "")).strip() or fallback or digest
     if gmail:
-        digest = hashlib.sha256(raw + json.dumps(gmail, sort_keys=True).encode()).hexdigest()
+        # A label change can affect the index even when the MIME bytes are identical.
+        key = gmail["gmail_id"]
+        metadata = json.dumps(gmail, sort_keys=True).encode()
+        digest = hashlib.sha256(raw + metadata).hexdigest()
+    else:
+        digest = hashlib.sha256(raw).hexdigest()
+        message_id = str(msg.get("Message-ID", "")).strip()
+        key = message_id or fallback or digest
     if not account.strip() or len(key) > 1000 or len(account) > 128:
         raise ValueError("Invalid source identity")
     root = uuid5(owner, json.dumps([account, key]))
@@ -156,6 +163,11 @@ def import_one(pool, owner, account, raw, model, encoder, fallback=None, self_ad
     meta["self_addresses"] = aliases
     if any(person["address"] in aliases for person in meta["sender"]):
         meta["direction"] = "outgoing"
+    return save_documents(pool, owner, account, root, key, digest, encoder, docs, sent, model)
+
+
+def save_documents(pool, owner, account, root, key, digest, encoder, docs, sent, model):
+    """Finish embedding before replacing the previous version in one transaction."""
     prepared = prepare(docs, model)
     counts = Counter()
     with tenant(pool, owner) as db:

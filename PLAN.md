@@ -94,6 +94,10 @@ Test both directions of user isolation, missing identity, expired or forged toke
 - [x] `demo.ps1` with setup, repeated imports, four example queries, source verification, user switching and denied cross-user access. Document real Gmail authorization separately.
 - [x] `eval/` and `docs/EVALUATION.md` with reproducible commands, measured results, failures, limitations and future improvements.
 
+## Phase 7 delivery
+
+[Drive setup and demonstration](docs/PHASE7.md) covers selection by file ID, conversion, local indexing, unified search and cross-user citation checks. Real Google services still need a live verification.
+
 ## Implementation references
 
 [Ollama on Windows](https://docs.ollama.com/windows) · [Qwen3 14B](https://ollama.com/library/qwen3:14b) · [Nomic embedding prefixes](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) · [pgvector](https://github.com/pgvector/pgvector) · [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) · [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)

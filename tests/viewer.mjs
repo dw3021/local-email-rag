@@ -31,7 +31,8 @@ vm.runInNewContext(html.split("<script>")[1].split("</script>")[0], {
       "/sources/1":{title:"PDF",text:"The budget changed",parent:"/sources/3",
                     gmail_url:"https://mail.google.com/mail/u/?authuser=example#all/test"},
       "/sources/2":{title:"private",text:"late response"},
-      "/sources/3":{title:"Mail",text:"See attachment"}
+      "/sources/3":{title:"Mail",text:"See attachment"},
+      "/sources/4":{title:"Drive",text:"Rehearsal",drive_url:"https://drive.google.com/open?id=notes"}
     })[path]};
   }
 });
@@ -46,6 +47,12 @@ assert.match(dom.parent.children[2].href, /#all\/test$/);
 await dom.parent.children[0].onclick();
 assert.match(dom.evidence.textContent,/See attachment/);
 assert.equal(dom.links.children.length, 2);
+sources.push({file:"Notes",url:"/sources/4",provider:"drive",location:"Document"});
+await dom.query.onsubmit(event);
+assert.match(dom.links.children[2].textContent, /Drive/);
+await dom.links.children[2].onclick();
+assert.equal(dom.parent.children[0].href, "https://drive.google.com/open?id=notes");
+assert.equal(dom.parent.children[0].rel, "noopener noreferrer");
 const pending = dom.links.children[1].onclick();
 dom.logout.onclick();
 delayed();

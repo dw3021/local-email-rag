@@ -10,6 +10,7 @@ from .routing import Clarify
 # The parent supplies the sender and subject even for an attachment-only hit.
 BASE = """
 SELECT d.id AS doc, m.id AS mail, d.title, m.title AS subject, m.sent_at AS stamp,
+       CASE WHEN m.metadata ? 'drive_id' THEN 'drive' ELSE 'email' END AS provider,
        m.account, m.metadata->'sender'->0->>'address' AS sender,
        coalesce(nullif(m.metadata->>'thread','-'),m.id::text) AS thread,
        c.ordinal, c.page, c.location, c.content, c.embedding,
@@ -18,7 +19,7 @@ SELECT d.id AS doc, m.id AS mail, d.title, m.title AS subject, m.sent_at AS stam
 FROM chunks c JOIN documents d ON (d.owner,d.id)=(c.owner,c.document)
 JOIN documents m ON (m.owner,m.id)=(d.owner,coalesce(d.parent,d.id))
 """
-FIELDS = "doc,mail,title,subject,stamp,account,sender,thread,ordinal,page,location,content"
+FIELDS = "provider,doc,mail,title,subject,stamp,account,sender,thread,ordinal,page,location,content"
 ORDER = "stamp ASC NULLS LAST,mail,doc,ordinal"
 
 
@@ -46,6 +47,10 @@ def resolve(db, name, role):
 
 def scope(db, intent):
     clauses, args = ["TRUE"], {}
+    if intent.source == "drive":
+        clauses.append("m.metadata ? 'drive_id'")
+    elif intent.source == "email":
+        clauses.append("NOT (m.metadata ? 'drive_id')")
     for field in ("sender", "recipient"):
         matches = resolve(db, getattr(intent, field), field)
         if matches is not None:

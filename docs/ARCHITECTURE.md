@@ -1,11 +1,13 @@
 # Local email RAG
 
+The [Phase 7 Drive extension](PHASE7.md) adds a second input path to the email architecture described here and in the Phase 6 PDF. Selected files enter the same index after export and local extraction. Search filters apply before ranking, and both source types share the same ownership checks.
+
 ## 01 / From mail to evidence
 
 EML or Gmail  →  MIME and OCR  →  Nomic embeddings  →  PostgreSQL
 
 ### Input boundary
-A Windows operator imports a trusted EML directory or links a Google account through Desktop OAuth. Gmail grants mailbox-wide read access. The app can limit ingestion by label and date. Initial sync fetches raw MIME. Later syncs use a history checkpoint and rescan if the history expires. Only this optional integration needs Google during use.
+A Windows operator imports a trusted EML directory or links a Google account through Desktop OAuth. Gmail grants mailbox-wide read access. The app can limit ingestion by label and date. Initial sync fetches raw MIME. Later syncs use a history checkpoint and rescan if the history expires. Google access is needed for consent and synchronization. Local searches work offline.
 
 ### Text and provenance
 The importer records sender, recipients, subject, UTC time and message identity. It prefers plain text, cleans HTML and trims quoted replies. Each attachment becomes a child document. PDF, DOCX, XLSX, PPTX, CSV and text readers preserve locations such as page, row or slide. Tesseract handles images and scanned pages. Extraction status makes partial failures visible.

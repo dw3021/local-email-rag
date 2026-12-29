@@ -1,18 +1,18 @@
 # Local email RAG
 
-Search email and attachments on Windows with PostgreSQL, pgvector and two models served by Ollama. Ask for a fact, list related mail, find the latest contact or summarize a thread. Each citation opens the indexed text under the signed-in user's permissions.
+Ask "What did Sarah say about the Q4 budget?" and open the citation to see the page of `decision.pdf` where she gave the figure. In the demo, Alice sees $42,500 for Orion. Bob gets $19,700 for Cedar when he asks the same question.
 
-**Start here** · [Submission guide](SUBMISSION.md) · [Architecture](docs/ARCHITECTURE.md) · [Two-page PDF](docs/ARCHITECTURE.pdf) · [Evaluation](docs/EVALUATION.md)
+You can also list emails about a project, find the last time someone wrote to you, or summarize a thread. PostgreSQL and pgvector store the messages and their embeddings. Ollama runs both models on your machine. The demos use sample mail and simulated Google Drive files. You can run them without connecting a Google account.
 
 ## Run the synthetic demo
 
-Use Windows 11 x64, PowerShell 7, [micromamba](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html), [Ollama](https://ollama.com/download/windows) and Windows Arial for the generated scans. Put both executables on PATH. Git is needed for cloning and Node.js for the optional viewer test. Python, PostgreSQL, pgvector, Tesseract and the Python packages come from [environment.yml](environment.yml).
+The demo runs on Windows 11 x64. You'll need PowerShell 7, [micromamba](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html) and [Ollama](https://ollama.com/download/windows). Make sure PowerShell can find `micromamba.exe` and `ollama.exe` on PATH. The sample scans use the Windows Arial font.
 
-Allow about 9.6 GB for model downloads plus space for the environment, caches and database. The [reference machine](docs/EVALUATION.md) had a 24 GB RTX 3090 Ti and 128 GB RAM. Smaller systems may be slower. These figures describe the test setup.
+Setup installs Python, PostgreSQL, pgvector, Tesseract and the Python packages from [environment.yml](environment.yml). The two models take about 9.6 GB to download. Leave extra disk space for the environment, package cache and database. We ran the [benchmarks](docs/EVALUATION.md) with 128 GB of RAM and a 24 GB RTX 3090 Ti. Expect different response times on other hardware.
 
-### 1. Start Ollama
+### Start Ollama
 
-If Ollama already serves the local models on port 11434, reuse it. Otherwise run this in a separate PowerShell window and leave it open.
+If Ollama is already listening on port 11434, skip this step. Otherwise, open PowerShell and leave this command running.
 
 ~~~powershell
 $env:OLLAMA_HOST = "127.0.0.1:11434"
@@ -20,33 +20,54 @@ $env:OLLAMA_NO_CLOUD = "1"
 ollama serve
 ~~~
 
-### 2. Get the project and install once
+### Install the project once
 
-With repository access, run the following in a second window. For the ZIP, extract it and open the folder containing `demo.ps1`, skipping the first two lines. Run every project command from that folder. Set the same short micromamba root in each new terminal to avoid Windows path limits.
+If you downloaded the ZIP, extract it and open PowerShell in the folder that contains `demo.ps1`. If you have access to the private GitHub repository, you can use Git instead.
 
 ~~~powershell
 git clone https://github.com/dw3021/local-email-rag.git
 Set-Location local-email-rag
+~~~
+
+Run the remaining commands from that folder. Use a short path for micromamba because some package filenames can exceed the Windows path limit.
+
+~~~powershell
 $env:MAMBA_ROOT_PREFIX = "$env:LOCALAPPDATA\rag6"
 pwsh -NoProfile -File .\demo.ps1 -Setup
 ~~~
 
-Setup downloads missing models and creates a new `local-email-rag` environment, then runs the walkthrough. It refuses to replace an existing environment. If an install was interrupted, select a new short, empty root and retry. After setup you can disconnect from the internet while keeping loopback available.
+Setup downloads any missing models, creates the `local-email-rag` environment and runs the demo checks. Look for the final `PASS` line. The checks import each mailbox twice to verify that a second import skips unchanged messages. They also try to open each citation with the other user's login. Those requests should return HTTP 404.
 
-### 3. Repeat or explore in the browser
+You only need `-Setup` once. In a new PowerShell window, set `MAMBA_ROOT_PREFIX` to the same path again. If setup stopped halfway through, retry with a fresh short path. The script won't overwrite an existing environment.
+
+### Try a search in the browser
 
 ~~~powershell
-pwsh -NoProfile -File .\demo.ps1
 pwsh -NoProfile -File .\demo.ps1 -Serve
 ~~~
 
-The first command exits after checking imports, answers, links and isolation. The second starts a fresh interactive session. Wait for **both** import messages. Open [the viewer](http://127.0.0.1:8000/) and use the temporary `alice` and `bob` passwords printed in that terminal. Sign out before switching accounts. Ctrl+C ends the session. Passwords and source URLs change on restart.
+Wait until the terminal reports 60 messages and eight attachments for each user. Open [the local viewer](http://127.0.0.1:8000/) and sign in as `alice` with the temporary password printed in that window.
 
-Both modes generate the same fixture scenarios as [the sample EML files](data/sample). Each mailbox contains 60 messages, eight attachments and 69 chunks. Neither mode opens your persistent database. See the [demo script and answer key](SUBMISSION.md#presentation-script).
+Try the budget question above and follow the PDF citation back to the email. Then ask "Show me emails discussing the API integration project". You should see eight messages. Sign out, log in as `bob` and compare the budget answers.
+
+Press Ctrl+C to stop the viewer. Each launch creates a temporary database with fresh passwords and citation URLs. The demo generates the same examples as the [sample EML files](data/sample), with 69 searchable passages per account. It leaves your saved mailboxes alone.
+
+To repeat the automated checks without opening the viewer, run `pwsh -NoProfile -File .\demo.ps1`. Once setup finishes, both demo modes work offline as long as Ollama is running locally.
+
+## Search email and Google Drive together
+
+After setup, run the Drive walkthrough or launch the interactive demo with the second command.
+
+~~~powershell
+pwsh -NoProfile -File .\demo.ps1 -Drive
+pwsh -NoProfile -File .\demo.ps1 -Drive -Serve
+~~~
+
+Ask "Where is the launch rehearsal?" and open the cited document. Alice sees Juniper Hall and Bob sees Birch Hall. Try "Show emails and Drive files about launch" to see both sources in one list. The demo adds simulated Docs, Sheets and Slides exports to each mailbox. The [Drive guide](docs/PHASE7.md) covers real file selection, OAuth permissions, conversion limits and how to remove an index.
 
 ## Keep a mailbox between runs
 
-Use a separate local account and choose a password at the prompt. Stop any server on port 8000 first. These commands exercise the checked-in EML files directly.
+Stop the viewer first to free up port 8000. Create a local account, choose a password when prompted and import Alice's sample files.
 
 ~~~powershell
 micromamba run -n local-email-rag python -m app.mailbox create-user reviewer
@@ -54,23 +75,29 @@ micromamba run -n local-email-rag python -m app.mailbox import reviewer data/sam
 micromamba run -n local-email-rag python -m app.mailbox serve
 ~~~
 
-Stop the server before another import. Repeat the import with the same account label to update changed messages. Removing an EML file from disk does not delete its indexed copy. Inspect attachment statuses even when a body was saved. Restart with `serve` alone. See [formats, OCR and storage](docs/PHASE2.md) and [query behavior](docs/PHASE3.md).
+Next time, run just the `serve` command and sign in as `reviewer`. To update messages, stop the server and repeat the import with the same account label. Deleting an EML file from disk leaves its indexed copy in the database. Check the attachment counts after each import because an email body can load even if an attachment fails.
 
-Data defaults to `%LOCALAPPDATA%\LocalEmailRAG`. Pass `--home D:\MailData` before **each** subcommand for another location. Use trusted inputs and protect the database directory. Windows DPAPI protects stored secrets. The database contains readable mail and extracted text. Keep it outside Git.
+The database lives in `%LOCALAPPDATA%\LocalEmailRAG`. To move new work elsewhere, pass `--home D:\MailData` before each subcommand. Windows DPAPI protects stored secrets, but the database contains readable mail and extracted text. Keep it outside Git, restrict access to the folder and only import files you trust.
 
-### Optional Gmail
+### Connect Gmail
 
-Follow [Desktop OAuth and incremental sync](docs/PHASE4.md) for `gmail-link` and `gmail-sync`. Consent and synchronization contact Google. The read-only grant covers the mailbox even when import uses a label. Local indexing and answers require no hosted AI service. Tests simulate Google. Live consent, sync and Gmail web links remain unverified.
+Follow the [Gmail setup guide](docs/PHASE4.md) to link an account and run `gmail-sync`. Google grants read-only access to the whole mailbox even if you select one label to import. Authorization and sync contact Google. Your computer handles indexing and answers.
+
+The automated tests simulate Google's responses. Live consent, mailbox sync and links back to Gmail still need testing with a real account.
 
 ## Model checks
+
+If the app says a model is unavailable, run `ollama list` and look for `nomic-embed-text:latest` and `qwen3:14b`. This command checks both models, OCR, PostgreSQL and vector ranking.
 
 ~~~powershell
 micromamba run -n local-email-rag python scripts/phase0.py --models
 ~~~
 
-This smoke test checks OCR, PostgreSQL, cosine ranking and both models. See [runtime notes](docs/PHASE0.md). If a query reports model unavailability, check `ollama list` for `nomic-embed-text:latest` and `qwen3:14b` on the local server. If all examples return empty results, check that you started `-Serve` from this checkout and saw both import counts. A persistent account only searches its own imports.
+If every example returns "No matching evidence.", check that you started the viewer with `-Serve` and saw both mailboxes load. A saved account only searches the messages you imported for it.
 
 ## Run the integration checks
+
+The first test run uses predictable model responses. The second calls local Ollama for the model checks. Both runs use real PostgreSQL and local HTTP servers. The last command requires Node.js and tests the viewer with a simulated browser document.
 
 ~~~powershell
 micromamba run -n local-email-rag python -m pip check
@@ -82,4 +109,10 @@ Remove-Item Env:RAG_LIVE
 node tests/viewer.mjs
 ~~~
 
-Both suites exercise real local PostgreSQL and HTTP. The first uses model doubles. The second enables local inference for the live-model checks. The Node test uses a simulated DOM. Follow [benchmark reproduction](eval/README.md) to rescore saved responses or time new runs. The [project plan](PLAN.md) tracks the scope and optional extensions.
+## Project notes
+
+- [Demo questions and expected answers](SUBMISSION.md#presentation-script)
+- [Architecture](docs/ARCHITECTURE.md) and [two-page PDF](docs/ARCHITECTURE.pdf)
+- [Runtime checks](docs/PHASE0.md), [attachment handling](docs/PHASE2.md) and [search behavior](docs/PHASE3.md)
+- [Evaluation report](docs/EVALUATION.md) and [how to repeat the benchmarks](eval/README.md)
+- [Project plan](PLAN.md)

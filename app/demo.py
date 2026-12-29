@@ -1,5 +1,6 @@
 """Start a loopback-only, disposable demo. Credentials expire with this process."""
 import secrets
+import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -24,10 +25,16 @@ def seed_demo(pool, users, model):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--drive", action="store_true", help="Add simulated Drive exports")
+    args = parser.parse_args()
     passwords = {name: secrets.token_urlsafe(16) for name in ("alice", "bob")}
     model = Ollama()
     with sandbox(passwords) as (pool, users):
         seed_demo(pool, users, model)
+        if args.drive:
+            from scripts.drive_demo import seed_drive
+            seed_drive(pool, users, model)
         print("Open http://127.0.0.1:8000 and use these temporary logins:")
         for name, password in passwords.items():
             print(name, password)

@@ -28,4 +28,4 @@ Use the [Windows quick start](README.md#run-the-synthetic-demo) from the reposit
 | Timing, quality and limitations | [Report](docs/EVALUATION.md), [reproduction](eval/README.md), [cases](eval/cases.json), [native scores](eval/native/scores.csv) |
 | Optional Google connection | [OAuth setup and sync](docs/PHASE4.md). Google endpoints were simulated. Live verification remains open. |
 
-The archive excludes credentials, private mail, model weights and runtime databases. The benchmark covers two small synthetic accounts. Google Drive indexing is outside this release.
+The archive excludes credentials, private mail, model weights and runtime databases. The benchmark covers two small synthetic accounts. For the extra bonus, follow the [Drive demo](docs/PHASE7.md). It checks both users and shows a combined result list. Google responses are simulated.

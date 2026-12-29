@@ -23,12 +23,39 @@ def check(ok, message):
         raise RuntimeError(message)
 
 
-def demonstrate(client, passwords):
+def sign_in(client, passwords):
     sessions = {}
     for user, password in passwords.items():
         result = client.post("/login", json={"username": user, "password": password})
         token = result.raise_for_status().json()["access_token"]
         sessions[user] = {"Authorization": "Bearer " + token}
+
+    return sessions
+
+
+def verify_source(client, source, owner, other):
+    """Check the attachment and its parent email with both logins."""
+    url = source["url"]
+    page = client.get(url, headers=owner).raise_for_status().json()
+    check(source["excerpt"] in page["text"], f"Missing excerpt at {url}")
+    check(client.get(url, headers=other).status_code == 404, f"Other user could read {url}")
+
+    parent = page.get("parent")
+    if parent:
+        client.get(parent, headers=owner).raise_for_status()
+        check(client.get(parent, headers=other).status_code == 404, f"Parent exposed at {parent}")
+    print("  Verified", source.get("file") or source["subject"], url, "| other user 404")
+
+
+def check_budget(reply, expected, unexpected):
+    answer = reply["answer"]
+    sources = reply["sources"]
+    check(expected in answer and unexpected not in answer, f"Expected only {expected} in {answer}")
+    check(sources and sources[0]["file"] == "decision.pdf", "Missing budget PDF")
+
+
+def demonstrate(client, passwords):
+    sessions = sign_in(client, passwords)
 
     def ask(user, question):
         print(f"\n{user} > {question}")
@@ -38,21 +65,12 @@ def demonstrate(client, passwords):
         data = reply.raise_for_status().json()
         print(data["answer"])
         for source in data["sources"]:
-            url = source["url"]
-            page = client.get(url, headers=headers).raise_for_status().json()
-            check(source["excerpt"] in page["text"], "Citation mismatch")
-            check(client.get(url, headers=other).status_code == 404, "Cross-user read")
-            if page.get("parent"):
-                parent = page["parent"]
-                client.get(parent, headers=headers).raise_for_status()
-                check(client.get(parent, headers=other).status_code == 404, "Parent exposed")
-            print("  Verified", source.get("file") or source["subject"], url, "| other user 404")
+            verify_source(client, source, headers, other)
         return data
 
     question = "What did Sarah say about the Q4 budget?"
-    budget = ask("alice", question)
-    check("42,500" in budget["answer"] and "19,700" not in budget["answer"]
-          and budget["sources"][0]["file"] == "decision.pdf", "Alice budget mismatch")
+    check_budget(ask("alice", question), "42,500", "19,700")
+
     listing = ask("alice", "Show me emails discussing the API integration project")
     check(listing["route"] == "list" and len({s["url"] for s in listing["sources"]}) == 8
           and all("API integration" in s["subject"] for s in listing["sources"]), "List mismatch")
@@ -63,9 +81,17 @@ def demonstrate(client, passwords):
           and 1 <= len(summary["sources"]) <= 3, "Summary mismatch")
     check(not ask("alice", "What did Sarah say about moon rock permits?")["sources"],
           "Unexpected evidence")
-    bob = ask("bob", question)
-    check("19,700" in bob["answer"] and "42,500" not in bob["answer"]
-          and bob["sources"][0]["file"] == "decision.pdf", "Bob budget mismatch")
+    check_budget(ask("bob", question), "19,700", "42,500")
+
+
+def check_imports(pool, owner, name, path, model):
+    first = import_folder(pool, owner, "sample", path, model)
+    repeat = import_folder(pool, owner, "sample", path, model)
+    check(first["imported"] == 60 and first["attachments_indexed"] == 8
+          and first["chunks_written"] == 69, f"Incomplete import for {name}: {first}")
+    check(repeat["unchanged"] == 60 and not repeat.get("chunks_written"),
+          f"Reimport changed {name}'s mailbox: {repeat}")
+    print(f"{name}: 60 emails, 8 attachments, 69 chunks. Second import skipped 60 unchanged emails.")
 
 
 def main():
@@ -75,13 +101,7 @@ def main():
     with sandbox(passwords) as (pool, users), TemporaryDirectory() as folder:
         generate(Path(folder))
         for name, owner in users.items():
-            path = Path(folder) / name
-            first = import_folder(pool, owner, "sample", path, model)
-            repeat = import_folder(pool, owner, "sample", path, model)
-            print(name, first, "repeat", repeat)
-            check(first["imported"] == 60 and first["attachments_indexed"] == 8
-                  and first["chunks_written"] == 69 and repeat["unchanged"] == 60
-                  and not repeat.get("chunks_written"), "Import count mismatch")
+            check_imports(pool, owner, name, Path(folder) / name, model)
         with serve(create_app(pool, model, secrets.token_bytes(32))) as client:
             demonstrate(client, passwords)
     print("PASS - imports, queries, citations and user isolation")
