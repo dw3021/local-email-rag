@@ -38,7 +38,7 @@ def main():
         print("Open http://127.0.0.1:8000 and use these temporary logins:")
         for name, password in passwords.items():
             print(name, password)
-        uvicorn.run(create_app(pool, model, secrets.token_bytes(32)),
+        uvicorn.run(create_app(pool, model, secrets.token_bytes(32), token_ttl=3600),
                     host="127.0.0.1", port=8000, access_log=False)
 
 

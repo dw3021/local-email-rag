@@ -104,6 +104,14 @@ def test_chronology_and_scoped_addresses(mail):
     assert mail("Who most recently contacted me from marketing?")["route"] == "date"
 
 
+def test_ordinal_question_limits_answer_to_one_message(mail):
+    first = mail("What did Sarah say in her first email about the budget?")
+    assert first["route"] == "answer"
+    assert "11." in first["answer"] and "22." not in first["answer"]
+    last = mail("What did Sarah say in her latest email about the budget?")
+    assert "22." in last["answer"] and "11." not in last["answer"]
+
+
 def test_long_summary_and_scoped_threads(mail):
     result = mail("Summarize all conversations about the launch")
     assert result["coverage"]["threads"] == 2

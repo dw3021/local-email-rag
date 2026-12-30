@@ -42,7 +42,7 @@ def verify(client, address):
                           timeout=30, allow_redirects=False)
     response.raise_for_status()
     actual = response.json()["user"]["emailAddress"]
-    if not actual or actual.casefold() != address:
+    if not actual or actual.casefold() != address.casefold():
         raise GoogleError("The Google account does not match the requested Drive address.")
 
 

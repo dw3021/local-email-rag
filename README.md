@@ -50,6 +50,8 @@ Wait until the terminal reports 60 messages and eight attachments for each user.
 
 Try the budget question above and follow the PDF citation back to the email. Then ask "Show me emails discussing the API integration project". You should see eight messages. Sign out, log in as `bob` and compare the budget answers.
 
+Demo sessions last one hour. The persistent mailbox viewer keeps its 15-minute sign-in limit.
+
 Press Ctrl+C to stop the viewer. Each launch creates a temporary database with fresh passwords and citation URLs. The demo generates the same examples as the [sample EML files](data/sample), with 69 searchable passages per account. It leaves your saved mailboxes alone.
 
 To repeat the automated checks without opening the viewer, run `pwsh -NoProfile -File .\demo.ps1`. Once setup finishes, both demo modes work offline as long as Ollama is running locally.

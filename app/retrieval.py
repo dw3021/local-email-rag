@@ -86,6 +86,13 @@ def fuse(lexical, semantic):
 
 def hybrid(db, intent, vector):
     base, args = scope(db, intent)
+    if intent.single_message:
+        # Select the first/last matching parent before ranking its passages.
+        row = chronological(db, intent)
+        if not row:
+            return [], []
+        base += " AND m.id = %(selected_mail)s"
+        args["selected_mail"] = row["mail"]
     args.update(topic=intent.topic, vector=json.dumps(vector))
     with db.cursor(row_factory=dict_row) as cur:
         if not intent.topic and intent.route == "list":

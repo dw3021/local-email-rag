@@ -30,7 +30,7 @@ class Query(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 
 
-def create_app(pool, model, key):
+def create_app(pool, model, key, *, token_ttl=900):
     app = FastAPI(title="Local email RAG", version="0.1", docs_url=None, redoc_url=None)
     dummy = hasher.hash(secrets.token_urlsafe(24))
 
@@ -59,9 +59,9 @@ def create_app(pool, model, key):
         if not row:
             raise HTTPException(401, "Invalid credentials")
         now = int(time.time())
-        claims = dict(sub=str(row[0]), iat=now, exp=now + 900, aud="mail", iss="local")
+        claims = dict(sub=str(row[0]), iat=now, exp=now + token_ttl, aud="mail", iss="local")
         return {"access_token": jwt.encode(claims, key, algorithm="HS256"),
-                "token_type": "bearer", "expires_in": 900}
+                "token_type": "bearer", "expires_in": token_ttl}
 
     def identity(auth: HTTPAuthorizationCredentials = Depends(HTTPBearer(auto_error=False))):
         if auth:

@@ -2,7 +2,7 @@
 
 ## Query behavior
 
-The viewer and API share the same query endpoint. Send a JSON object with a single `question` field to `POST /query` using the signed bearer token. The app derives identity from that token. Every database lookup, including contact resolution, thread expansion and opening a citation, runs under row-level security.
+The viewer and API share the same query endpoint. Send a JSON object with a question and an optional source filter (all, email or drive) to `POST /query` using the signed bearer token. The app derives identity from that token. Every database lookup, including contact resolution, thread expansion and opening a citation, runs under row-level security.
 
 | Route | Matching and output |
 |---|---|
@@ -12,13 +12,15 @@ The viewer and API share the same query endpoint. Send a JSON object with a sing
 | Summary | Identify matching account and thread pairs, fetch the in-scope conversation including follow-ups, then produce up to three cited extracts per thread. Report counts, date span and known gaps. |
 | Clarify | Ask for a complete address when a name matches multiple addresses, or for an explicit date when the requested range is ambiguous. |
 
+“Show the first email from Sarah about the budget” returns a dated message. “What did Sarah say in her first email about the budget?” selects the earliest dated message matching the topic by full-text search, then ranks passages within that message for extraction. A summary defaults to email. Ask “Summarize emails and Drive files about launch” to include both and see separate file and thread counts.
+
 ### Filtering and ranking
 
 The parser recognizes common English patterns such as “from Sarah”, “to Pat”, “attachments only”, “on 2025-11-01”, “since”, “before”, “through” and “between … and …”. Recipients include To and CC. Date ranges use UTC days. “Since” and “through” include the specified day. “After” and “before” exclude it. Relative dates need clarification. A group label such as marketing resolves against indexed sender names and addresses. No external directory is accessed.
 
-For ordinary topic queries, apply filters to the parent message. Rank up to 20 PostgreSQL full-text hits from the body, subject and filename, plus up to 20 exact cosine neighbors using Nomic embeddings. Each ranked list contributes `1 / (60 + one-based rank)` per document and chunk ordinal. The fusion uses ranks so lexical and vector scores need no common scale. For lists, prefer full-term matches and use a provisional 0.70 cosine threshold when none exist. This threshold still needs calibration in Phase 5.
+For ordinary topic queries, apply filters to the parent message. Rank up to 20 PostgreSQL full-text hits from the body, subject and filename, plus up to 20 exact cosine neighbors using Nomic embeddings. Each ranked list contributes `1 / (60 + one-based rank)` per document and chunk ordinal. The fusion uses ranks so lexical and vector scores need no common scale. Lists retain keyword matches and semantic hits with cosine similarity of at least 0.70 in fused order. This cutoff is provisional. Results are deduplicated by parent message or file.
 
-The answer model receives no tools. For sender-filtered questions the database verifies the sender before the model sees the topic, since the sender's name may be absent from an attachment. A returned quote must occur in the selected passage. This verifies provenance but cannot guarantee relevance. An unsupported answer returns an empty source array.
+The answer model receives no tools. For sender-filtered questions the database verifies the sender before the model sees the topic, since the sender's name may be absent from an attachment. The server tolerates whitespace, typographic quotes, dash styles and a final period when locating the quote. It returns the original passage span, keeping numbers and internal punctuation intact. This verifies provenance but cannot guarantee relevance. An unsupported answer returns an empty source array.
 
 ### Conversation coverage
 

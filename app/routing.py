@@ -17,6 +17,7 @@ class Intent:
     since: date | None = None
     until: date | None = None
     oldest: bool = False
+    single_message: bool = False
     attachments: bool = False
     source: str = "all"
 
@@ -33,11 +34,24 @@ def normalize_question(question):
     return text
 
 
-def choose_route(text):
+ORDINAL = r"(?:latest|last|most recent(?:ly)?|newest|oldest|earliest|first)"
+MESSAGE = rf"{ORDINAL} (?:email|message)\b"
+
+
+def choose_route(text, source="all"):
     # "Show me the latest email" asks for a date even though it starts like a list.
     if re.search(r"\b(summari[sz]e|summary|recap|overview|sum up|roundup)\b", text):
         return "summary"
-    if re.search(r"\b(latest|last|most recent(?:ly)?|newest|oldest|earliest|first)\b", text):
+    if re.match(r"^(?:please )?when\b", text) and re.search(
+        rf"\b(?:{ORDINAL}|hear|heard|receive|received|sent|email|message)\b", text
+    ):
+        return "date"
+    if source == "drive" and re.match(rf"^{ORDINAL}\b", text):
+        return "date"
+    if re.match(
+        rf"^(?:please )?(?:(?:show|find|display|give|pull up|list)(?: me)? |"
+        rf"(?:what|which) (?:is|was) )?(?:(?:the|my|our) )?{MESSAGE}", text
+    ):
         return "date"
     if re.search(r"^(?:please )?(show|list|find|search|display|which|give me|pull up)\b", text):
         return "list"
@@ -73,7 +87,8 @@ def extract_dates(text, result):
 def interpret(question, source="all"):
     text = normalize_question(question)
     combined = r"\b(?:emails? and (?:google )?drive (?:files?|documents?)|(?:google )?drive (?:files?|documents?) and emails?)\b"
-    if re.search(combined, text):
+    mixed = bool(re.search(combined, text))
+    if mixed:
         text = re.sub(combined, " ", text).strip()
     elif re.search(r"\b(?:google )?drive (?:files?|documents?)\b", text):
         if source == "all":
@@ -81,10 +96,10 @@ def interpret(question, source="all"):
         text = re.sub(r"\b(?:google )?drive (?:files?|documents?)\b", " ", text).strip()
     elif source == "all" and re.search(r"\b(emails?|messages?|conversations?|threads?)\b", text):
         source = "email"
-    route = choose_route(text)
+    route = choose_route(text, source)
     result = Intent(route, oldest=bool(re.search(r"\b(oldest|earliest|first)\b", text)))
 
-    if route in ("date", "summary") and source == "all":
+    if route in ("date", "summary") and source == "all" and not mixed:
         source = "email"
     result.source = source
 
@@ -94,10 +109,16 @@ def interpret(question, source="all"):
     text, matches = re.subn(attachment_filter, " ", text)
     result.attachments = matches > 0
 
-    said = re.search(r"\b(?:did|has|have) (.+?) (?:say|said|mention|mentioned|write|written|send|sent|tell me)\b", text)
+    said = re.search(
+        r"\b(?:did|has|have) (.+?) (?:(?:last|first|most recently) )?"
+        r"(?:say|said|mention|mentioned|write|written|send|sent|tell me)\b", text,
+    )
     if said:
         result.sender = said[1]
         text = text[said.end():]
+    if route == "answer":
+        text, count = re.subn(rf"\b(?:in |from )?(?:(?:her|his|their|the|my) )?{MESSAGE}", " ", text)
+        result.single_message = bool(count)
     for field, word in (("sender", "from"), ("recipient", "to")):
         found = re.search(
             rf"\b{word}\s+(?:the )?(.+?)"

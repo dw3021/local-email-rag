@@ -25,7 +25,11 @@ class Ollama:
     def encoder(self):
         with httpx.Client(trust_env=False, timeout=10) as client:
             tags = client.get("http://127.0.0.1:11434/api/tags").raise_for_status().json()
-        return next(m["digest"] for m in tags["models"] if m["name"] == "nomic-embed-text:latest")
+        digest = next((m["digest"] for m in tags["models"]
+                       if m["name"] == "nomic-embed-text:latest"), None)
+        if not digest:
+            raise HTTPException(503, "Missing embedding model. Run ollama pull nomic-embed-text")
+        return digest
 
     def answer(self, question, evidence):
         result = self._call(

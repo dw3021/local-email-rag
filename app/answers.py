@@ -50,20 +50,36 @@ def origin(row):
 
 
 def listing(fused, lexical, intent):
-    # Keep the fused ranking, but only fall back to similarity when no keywords matched.
-    if not intent.topic:
-        relevant = fused
-    elif lexical:
-        matches = {(row["doc"], row["ordinal"]) for row in lexical}
-        relevant = [row for row in fused if (row["doc"], row["ordinal"]) in matches]
-    else:
-        relevant = [row for row in fused if row.get("similarity", 0) >= 0.70]
+    matches = {(row["doc"], row["ordinal"]) for row in lexical}
+    relevant = (row for row in fused if not intent.topic
+                or (row["doc"], row["ordinal"]) in matches
+                or row.get("similarity", 0) >= 0.70)
     rows = list(distinct(relevant, "mail", 10))
     if not rows:
         return empty()
     lines = [f"{stamp(r)} · {origin(r)} · {r['subject']} [{i}]"
              for i, r in enumerate(rows, 1)]
     return numbered(lines, rows, route="list")
+
+
+_TYPOGRAPHY = str.maketrans("“”‘’–—", "\"\"''--")
+
+
+def source_span(quote, passage):
+    """Map minor formatting changes back to the original, never paraphrase."""
+    if not quote or not quote.strip() or quote.strip() == "NONE":
+        return None
+    text = passage.translate(_TYPOGRAPHY)
+    candidate = quote.translate(_TYPOGRAPHY).strip()
+    wrapped = len(candidate) >= 2 and candidate[0] in "\"'" and candidate[-1] == candidate[0]
+    if wrapped and candidate not in text:
+        candidate = candidate[1:-1].strip()
+    if not re.search(r"\w", candidate) or candidate == "NONE":
+        return None
+    # Keep signs, decimal points, currency, and internal punctuation literal.
+    pattern = r"\s+".join(map(re.escape, candidate.removesuffix(".").split()))
+    match = re.search(r"(?<![\w+-])" + pattern + r"(?!\w|[.,]\d)\.?", text)
+    return passage[match.start():match.end()] if match else None
 
 
 def focused(question, model, hits, intent):
@@ -75,8 +91,8 @@ def focused(question, model, hits, intent):
         passage = row["content"]
         if not passage.strip():
             continue
-        quote = model.answer(prompt, passage)
-        if not quote or quote == "NONE" or quote not in passage:
+        quote = source_span(model.answer(prompt, passage), passage)
+        if not quote:
             continue
         selected.append((row, quote))
         if len(selected) == limit:
@@ -143,18 +159,28 @@ def summarize(model, question, rows):
     groups = defaultdict(list)
     dates = []
     for row in rows:
-        groups[row["account"], row["thread"]].append(row)
+        groups[row.get("provider"), row["account"], row["thread"]].append(row)
         if row["stamp"]:
             dates.append(stamp(row))
-    count = len({r["mail"] for r in rows})
+    messages = {r["mail"]: r for r in rows if r.get("provider") != "drive"}
+    files = {r["mail"]: r for r in rows if r.get("provider") == "drive"}
     period = f"{min(dates)[:10]} to {max(dates)[:10]} UTC" if dates else "Dates unavailable"
-    drive_only = rows[0].get("provider") == "drive"
-    lines = [f"Indexed matches · {count} messages in {len(groups)} threads · {period}"]
-    if drive_only:
-        lines = [f"Indexed matches · {count} Drive files · {period}"]
-    missing = sum({r["mail"]: r["missing"] for r in rows}.values())
-    undated = len({r["mail"] for r in rows if not r["stamp"]})
-    if missing or undated:
+    parts, coverage = [], {}
+    if messages:
+        threads_count = sum(provider != "drive" for provider, _, _ in groups)
+        parts.append(f"{len(messages)} messages in {threads_count} threads")
+        missing = sum(r["missing"] for r in messages.values())
+        undated = sum(not r["stamp"] for r in messages.values())
+        coverage.update(messages=len(messages), threads=threads_count, undated=undated,
+                        unindexed_attachments=missing,
+                        scope="Indexed text in matching threads within filters")
+    if files:
+        parts.append(f"{len(files)} Drive files")
+        coverage["files"] = len(files)
+        if messages:
+            coverage["scope"] += " and matching Drive files"
+    lines = [" · ".join(["Indexed matches", *parts, period])]
+    if messages and (missing or undated):
         lines.append(f"Coverage gaps · {missing} unindexed attachments · {undated} undated messages")
     sources = []
     for group in groups.values():
@@ -163,12 +189,7 @@ def summarize(model, question, rows):
         for row, text in reduce_thread(model, question, items):
             sources.append(row)
             lines.append(f"• {stamp(row)} · {text} [{len(sources)}]")
-    if drive_only:
-        return numbered(lines, sources, route="summary", coverage={"files": count})
-    return numbered(lines, sources, route="summary",
-                    coverage={"messages": count, "threads": len(groups),
-                              "undated": undated, "unindexed_attachments": missing,
-                              "scope": "Indexed text in matching threads within filters"})
+    return numbered(lines, sources, route="summary", coverage=coverage)
 
 
 def ask(pool, owner, model, question, source="all"):

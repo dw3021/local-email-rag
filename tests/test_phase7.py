@@ -119,6 +119,9 @@ def test_unified_search_and_private_sources(tmp_path):
             topics = ("rehearsal", "printer", "keynote", "launch")
             return [[1] + [int(t in text.casefold()) for t in topics] + [0] * 763 for text in texts]
 
+        def select(self, question, candidates, limit):
+            return list(range(limit))
+
         def answer(self, question, evidence):
             return evidence if "rehearsal is in" in evidence else "NONE"
 
@@ -135,6 +138,10 @@ def test_unified_search_and_private_sources(tmp_path):
             def query(question, source="all"):
                 return client.post("/query", headers=headers, json=dict(question=question, source=source))
 
+            mixed = query("Summarize emails and Drive files about launch").json()
+            assert mixed["coverage"]["files"] == 1
+            assert mixed["coverage"]["messages"] > 0
+            assert {s.get("provider", "email") for s in mixed["sources"]} == {"email", "drive"}
             assert query("Show launch", "unknown").status_code == 422
             for data in (query("Show emails about launch"), query("Show launch", "email")):
                 assert all(s.get("provider") != "drive" for s in data.json()["sources"])

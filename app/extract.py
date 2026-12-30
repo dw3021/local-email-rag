@@ -1,4 +1,5 @@
 """Read one attachment in a bounded child process. No attachment paths are opened."""
+from contextlib import ExitStack, closing
 import csv
 from io import BytesIO, StringIO
 import json
@@ -70,14 +71,18 @@ def read(suffix, data):
             raise PermissionError()
         if len(pdf.pages) > 50:
             raise ValueError("Too many pages")
-        for number, page in enumerate(pdf.pages, 1):
-            text = page.extract_text().strip()
-            if not text:
-                with pdfium.PdfDocument(data) as doc:
-                    pg = doc[number - 1]
-                    scale = min(3, 3500 / max(pg.get_size()))
-                    text = ocr(pg.render(scale=scale).to_pil())
-            yield f"Page {number}", text
+        with ExitStack() as stack:
+            doc = None
+            for number, page in enumerate(pdf.pages, 1):
+                text = page.extract_text().strip()
+                if not text:
+                    if doc is None:
+                        doc = stack.enter_context(pdfium.PdfDocument(data))
+                    with closing(doc[number - 1]) as pg:
+                        scale = min(3, 3500 / max(pg.get_size()))
+                        with closing(pg.render(scale=scale)) as bitmap:
+                            text = ocr(bitmap.to_pil())
+                yield f"Page {number}", text
     elif suffix in (".xlsx", ".docx", ".pptx"):
         with ZipFile(stream) as archive:
             if any(i.flag_bits & 1 for i in archive.infolist()):

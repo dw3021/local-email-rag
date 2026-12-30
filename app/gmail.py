@@ -67,7 +67,7 @@ class Gmail:
 
     def profile(self, address):
         profile = self.get("profile")
-        if profile["emailAddress"].casefold() != address:
+        if profile["emailAddress"].casefold() != address.casefold():
             raise GmailError("Google account differs from the requested mailbox. No sync performed.")
         return profile["historyId"]
 

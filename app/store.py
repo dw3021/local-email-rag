@@ -53,7 +53,7 @@ def database(folder, create=None):
             users = dict(admin.execute("SELECT username,id FROM users"))
         config = dict(host="127.0.0.1", port=admin.info.port, dbname="postgres",
                       user="rag_runtime", password=secret, autocommit=True)
-        with ConnectionPool(kwargs=config, min_size=1, max_size=1, open=False) as pool:
+        with ConnectionPool(kwargs=config, min_size=1, max_size=4, open=False) as pool:
             pool.wait(timeout=10)
             yield pool, users
 
