@@ -1,47 +1,72 @@
-# Local Email RAG | System architecture
+# Local Email RAG — Architecture Document
 
-## 01 / Building the local index
+## 1. System Design & Component Choices
 
-Sarah’s email says, “See the attached decision.pdf for the decision.” The budget figure appears only in the PDF. To answer Alice’s question later, the app needs to index the attachment and remember which email it came from.
+Local Email RAG is an open-source, multi-user retrieval-augmented generation (RAG) system for Windows 11 x64. Parsing, OCR, embedding, retrieval and generation all run locally. Network access is needed for initial setup and optional read-only Google synchronization. Tests used simulated Google responses. Live account verification is still pending.
 
-Email and Drive  →  Extract text  →  Embed passages  →  PostgreSQL
+| Component | Open-Source Choice | Role in Pipeline |
+| :---- | :---- | :---- |
+| **Local LLM & Embeddings** | Ollama (qwen3:14b + nomic-embed-text) | Runs both inference models locally on loopback, sharing one queued GPU runtime (about 12–17 GB VRAM on a 24 GB RTX 3090 Ti). |
+| **Vector & Metadata Store** | PostgreSQL 16.15 + pgvector 0.8.6 | Stores users, hierarchical email/attachment/Drive records, 768-dim vectors, full-text search indexes, and Row-Level Security policies. |
+| **Ingestion & Conversion** | Python MIME/HTML parsers, Office libraries, pypdfium2, Tesseract 5.5.6 | Parses local .eml archives, Gmail messages (read-only OAuth), and exported Google Drive files (Docs/Sheets/Slides converted to Office formats plus PDFs, CSVs, text, and OCR for scanned PDFs/images). |
+| **Application & Viewer** | FastAPI, Uvicorn, Vanilla JS | Serves an authenticated local web viewer and operator CLI that return verifiable citation links back to the exact email, attachment page/location, or Drive file. |
 
-### What stays on the computer
-The app runs on Windows. Python imports the files, FastAPI serves the browser interface, and Ollama runs both models locally. You can import EML files directly or connect Gmail and Drive through separate read-only OAuth grants. Each grant covers the whole account, but you choose which Gmail labels or dates and which Drive file IDs to import. Once the models and files are on disk, you can search offline.
+### End-to-End Pipeline
 
-### How attachments and Drive files share an index
-The parser cleans each email and records its sender, recipients, subject, UTC timestamp and thread ID. It links each attachment to that email. Google exports Docs, Sheets and Slides as DOCX, XLSX and PPTX. The same local code can then read a spreadsheet from Drive or an email attachment and preserve the sheet and row for citations. Tesseract reads images and scanned PDF pages.
+* **Ingestion & Sandboxed Parsing:** Emails are parsed for sender, recipients, CC, subject, cleaned body, and UTC timestamp (preserving raw text separately and stripping scripts, signatures, and quoted replies). Attachments and Drive files are extracted inside resource-bounded child processes (8 MB file cap, expanded archive cap, page/row limits, 35s timeout) with lazy OCR fallback for scanned PDFs.
+* **Chunking & Atomic Indexing:** Text is split into overlapping chunks of up to 300 text units (targeting about 1,450 characters) prefixed with subject and attachment headings, embedded in batches before opening a write transaction, and upserted atomically by content and encoder digest so re-imports skip unchanged items and updates cleanly remove stale chunks.
+* **Routed RAG & Grounded Responses:** A rule-based router classifies queries into four paths—**Chronological** (direct SQL timestamp lookup, no LLM), **Listing** (keyword hits and semantic matches scoring at least 0.70, grouped by parent message or file), **Focused Q&A** (hybrid search + verbatim sentence extraction), and **Thread Summaries** (streaming all matching threads + schema-constrained sentence-ID selection). Every answer is validated against authorized database records and paired with clickable source links; weak evidence triggers an explicit abstention (“No matching evidence.”).
 
-### Matching different ways of asking the same thing
-Someone searching for “spending limits” may need a file titled “Q4 budget.” I chose Nomic Embed Text because it can match related wording locally. It maps questions and overlapping passages to 768-dimensional vectors, about 3 KiB each before database overhead. The importer prefixes the title, location and passage with search_document. Questions use search_query.
+---
 
-### Why PostgreSQL and pgvector
-Keeping text and vectors in PostgreSQL 16.15 lets both searches use the same ownership rules. The documents table holds each source. The chunks table links passages to their sources and stores vectors and searchable terms. A GIN index supports keyword lookup. With pgvector 0.8.6, exact cosine search is practical for the demo, though each query scans more vectors as the collection grows.
+## 2. Embedding Model Selection Rationale
 
-### What happens when a file changes
-Gmail sync resumes from a history checkpoint and rescans if it expires. Drive checks selected files on demand. The app compares mail content hashes or Drive file versions along with the embedding model ID. For a changed file, it computes the new vectors first, then replaces the old records in one transaction.
+The system uses **nomic-embed-text:latest** (768 dimensions) served through Ollama:
 
-> Windows DPAPI protects saved credentials. The database still holds readable text. If someone withdraws Drive access, a local copy may remain searchable until a successful sync or unlink.
+* **Local Footprint & Shared Runtime:** Its small memory footprint lets it stay co-resident alongside the 14B generation model on a single 24 GB GPU without forcing model swaps, while sharing the same Ollama runtime.
+* **Asymmetric Retrieval Support:** It supports task-specific prefixes (search_document: for indexed passages and search_query: for user questions), improving retrieval alignment for short questions over longer email and attachment passages.
+* **Reproducible Re-Indexing:** The encoder digest is stored per document so the next import or sync rebuilds embeddings when the encoder changes.
 
-## 02 / From question to citation
+---
 
-Alice asks, “What did Sarah say about the Q4 budget?” The app checks the sender before asking the model to read the attachment. That matters here because Sarah’s name never appears in the PDF.
+## 3. LLM Selection & Quantization Strategy
 
-Verify identity  →  Route question  →  Rank passages  →  Cite source
+The system uses **qwen3:14b (Q4_K_M quantization)** with thinking disabled, temperature 0, and an 8,192-token context window (qwen3:8b Q4_K_M is a proposed lower-VRAM alternative, not an automatic fallback):
 
-### Which records can Alice see?
-FastAPI verifies Alice’s password with Argon2id and issues a signed JWT that expires in 15 minutes. The API uses her identity from that token for each database transaction. PostgreSQL row-level security restricts the application to Alice’s records. Composite keys prevent an attachment or passage from pointing to another user’s document.
+* **License & Quality-to-VRAM Balance:** Qwen3 14B uses Apache 2.0 open weights and provides strong instruction following and structured JSON compliance. At Q4_K_M quantization, the model plus KV cache fits comfortably within a 12–17 GB active VRAM budget alongside nomic-embed-text, leaving headroom on a 24 GB GPU.
+* **Inference settings:** Disabling thinking mode (think=False) and capping generation length keeps warm response times low while avoiding verbose reasoning drift.
+* **Source verification:** Qwen3 14B performs strict extractive QA (copying the exact answering sentence or returning NONE, tolerating minor punctuation/whitespace drift while keeping numbers and currency strictly literal) and JSON-schema sentence-ID selection for thread summaries. The model has no tools. Quote checks establish provenance but cannot guarantee relevance.
 
-### How the app interprets the question
-The English query rules pick out Sarah as the sender and Q4 budget as the topic. If Alice’s mail contains several matching addresses, the app asks her to specify one. General questions and lists can search email and Drive together or just one source. For a question about when Sarah last wrote, SQL sorts incoming mail by date and returns the answer without calling a model.
+---
 
-### How the PDF reaches the model
-Within Alice’s filtered results, PostgreSQL returns up to 20 keyword matches and 20 passages ranked by cosine similarity. Reciprocal rank fusion gives each passage 1 / (60 + rank) for each list it appears in. That rewards passages that rank well in both searches, even though the two scoring scales differ. In an email list, attachment matches appear under their parent message.
+## 4. Vector DB Choice & Configuration
 
-### Why Qwen3 14B with Q4_K_M quantization
-I chose Qwen3 for short extraction tasks. The 4-bit version fits on the 24 GB test GPU alongside Nomic and the context cache. Ollama uses an 8,192-token context, temperature zero and thinking disabled. For facts, the server checks that the answer appears verbatim in the passage. If no quote passes, it declines to answer. For summaries, Qwen selects sentence IDs and the app keeps up to three excerpts per thread or file, including the latest update.
+**PostgreSQL 16.15 with pgvector 0.8.6** was selected (matching the preferred store) because email RAG is inherently relational, metadata-heavy, and security-sensitive:
 
-### Where the system fell short
-Each trial scored 36/40 on answerable questions across 120 emails and 16 attachments. The app declined three questions despite ranking the right source first and added one unnecessary citation. Ten isolation tests found no leaks. Drive tests simulated Google responses but ran local parsing and inference. Live consent and sync remain untested for Gmail and Drive.
+* **Unified Relational + Vector Storage:** Emails, child attachments, Drive files, sync checkpoints, and text chunks live in one ACID-compliant database. Parent-child joins automatically attach email sender, subject, and timestamp metadata to attachment-only hits.
+* **Hybrid Retrieval Configuration:** Each chunk stores both a vector(768) embedding and a stored generated tsvector column ('simple' configuration) with a GIN index. Queries apply tenant and metadata filters first, retrieve up to 20 exact cosine matches and 20 full-text matches, and merge them via Reciprocal Rank Fusion (1 / (60 + rank)).
+* **Exact Search vs. ANN:** Exact cosine scans eliminate approximate-index recall loss on small-to-medium personal mailboxes while keeping retrieval latency low. A pool of up to four connections supports concurrent reads and logins.
 
-> Alice can open page 1 of decision.pdf to verify Orion’s $42,500 budget. The server builds the link from the document ID and checks ownership again when it opens. Bob gets HTTP 404 for Alice’s link. His own decision.pdf shows $19,700 for Cedar.
+---
+
+## 5. Multi-User Implementation & Security Approach
+
+Multi-user isolation is enforced directly by PostgreSQL rather than relying on application-layer query filters:
+
+* **Token-Based Authentication:** Users log in with passwords that FastAPI checks against Argon2id hashes from a restricted SECURITY DEFINER function. A dummy hash check reduces timing differences for unknown accounts. Authenticated requests present expiring HS256 JWTs; owner identity is never accepted from query inputs or model outputs.
+* **Transaction-Local Row-Level Security (RLS):** The runtime database role has no superuser or BYPASSRLS privileges and no direct access to the credentials table. Every request opens a transaction that binds the authenticated user ID locally to that transaction alone. All user-owned tables enforce RLS for both reads and writes, automatically clearing identity on commit or rollback so pooled connections never leak state.
+* **Structural & Cross-User Guarantees:** Composite (owner, id) primary and foreign keys prevent cross-tenant parent-child attachment or chunk references at the schema level. Cross-user queries return empty results, and direct cross-user citation requests return HTTP 404.
+* **Protected OAuth & Untrusted Content:** Windows DPAPI protects the local cluster password and OAuth refresh tokens. Token encryption also uses the owner and account as additional input. The web viewer renders all evidence as plain text (never raw HTML) to prevent XSS.
+
+---
+
+## 6. Compute-Constrained Tradeoffs & Future Improvements
+
+Measured performance metrics (embedding throughput, retrieval latency, answer generation time, Recall@5, and abstention accuracy) are tracked separately in the [evaluation report](EVALUATION.md). Several current design choices are deliberate tradeoffs to fit a single 24 GB GPU and serialized local inference; with additional compute headroom, six upgrades are worth testing:
+
+1. **Cross-Encoder Reranking:** Add a neural reranker over the top hybrid candidates to boost top-result precision and reduce sequential LLM extraction calls (currently deferred due to VRAM contention and latency).
+2. **LLM-Assisted Query Planning:** Replace regex routing with a small schema-constrained router model to handle relative dates, complex filters, and paraphrased single-message lookups while keeping authorization and SQL in code.
+3. **Multi-Passage Synthesis with Verification:** Move beyond single-sentence extraction using a stronger reasoning model paired with an entailment verifier so the system can synthesize across multiple emails while checking each claim against the evidence.
+4. **Vision-Language Document Parsing:** Replace Tesseract OCR on scanned PDFs and complex tables with an offline batch VLM worker to preserve multi-column layouts and tabular structure without blocking interactive queries.
+5. **HNSW Indexing & Concurrent Serving:** Replace exact linear vector scans and serialized inference with approximate nearest-neighbor indexing (pgvector HNSW) and a continuous-batching serving engine to scale to mailboxes with 100,000 or more messages and concurrent users.
+6. **Longer Context & Multilingual Encoders:** Expand context to 16K–32K tokens for single-pass thread summaries and adopt a multilingual dense+sparse encoder for non-English mailboxes.

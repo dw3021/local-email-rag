@@ -22,7 +22,7 @@ ollama serve
 
 ### Install the project once
 
-If you downloaded the ZIP, extract it and open PowerShell in the folder that contains `demo.ps1`. If you have access to the private GitHub repository, you can use Git instead.
+If you downloaded the ZIP, extract it and open PowerShell in the folder that contains `demo.ps1`. You can also clone the public GitHub repository.
 
 ~~~powershell
 git clone https://github.com/dw3021/local-email-rag.git
@@ -113,7 +113,7 @@ node tests/viewer.mjs
 
 ## Project notes
 
-- [Demo questions and expected answers](SUBMISSION.md#presentation-script)
+- [Demo script, example queries and isolation checks](SUBMISSION.md)
 - [Architecture](docs/ARCHITECTURE.md) and [two-page PDF](docs/ARCHITECTURE.pdf)
 - [Runtime checks](docs/PHASE0.md), [attachment handling](docs/PHASE2.md) and [search behavior](docs/PHASE3.md)
 - [Evaluation report](docs/EVALUATION.md) and [how to repeat the benchmarks](eval/README.md)
